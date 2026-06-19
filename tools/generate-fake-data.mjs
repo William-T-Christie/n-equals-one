@@ -1,0 +1,249 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import YAML from "yaml";
+
+const root = path.resolve(process.cwd());
+const inbox = path.join(root, "data", "inbox");
+const args = parseArgs(process.argv.slice(2));
+const dayCount = Number(args.days || 180);
+const endDate = args["end-date"] || localDate(new Date());
+const startDate = addDays(endDate, -(dayCount - 1));
+
+const plan = buildPlan(startDate);
+const dates = Array.from({ length: dayCount }, (_, index) => addDays(startDate, index));
+const bodyweights = buildBodyweights(dates);
+const nutrition = buildNutrition(dates);
+const workouts = buildWorkouts(dates, plan);
+const appleHealthXml = buildAppleHealthXml(dates, workouts);
+
+await fs.mkdir(path.join(inbox, "manual"), { recursive: true });
+await fs.mkdir(path.join(inbox, "apple-health"), { recursive: true });
+await fs.mkdir(path.join(inbox, "phone-exports"), { recursive: true });
+
+await fs.writeFile(path.join(inbox, "manual", "plan.yaml"), YAML.stringify(plan));
+await fs.writeFile(path.join(inbox, "manual", "bodyweight.csv"), toCsv(["date", "weight_lb"], bodyweights));
+await fs.writeFile(path.join(inbox, "manual", "nutrition.csv"), toCsv(["date", "calories", "protein_g"], nutrition));
+await fs.writeFile(path.join(inbox, "manual", "workouts.json"), `${JSON.stringify({
+  schema_version: "n1.manual_workouts.v1",
+  exported_at: new Date().toISOString(),
+  workouts,
+}, null, 2)}\n`);
+await fs.writeFile(path.join(inbox, "apple-health", "export.xml"), appleHealthXml);
+
+console.log(`Generated fake N=1 data:
+- dates: ${startDate} to ${endDate}
+- bodyweights: ${bodyweights.length}
+- nutrition days: ${nutrition.length}
+- workouts: ${workouts.length}
+- apple health days: ${dates.length}
+`);
+
+function buildPlan(start) {
+  return {
+    schema_version: "n1.plan.v1",
+    plan_id: "fake-2026-hybrid-cut-v1",
+    name: "Fake Hybrid Cut V1",
+    phase: "cut",
+    start_date: start,
+    timezone: "America/Los_Angeles",
+    days: [
+      {
+        day_id: "push",
+        weekday: "Monday",
+        name: "Push",
+        exercises: [
+          { exercise_id: "bench_press", name: "Bench Press", target_sets: 3, target_reps: "6-8" },
+          { exercise_id: "incline_press", name: "Incline Press", target_sets: 3, target_reps: "8-10" },
+          { exercise_id: "lateral_raise", name: "Lateral Raise", target_sets: 3, target_reps: "12-15" },
+        ],
+      },
+      {
+        day_id: "lower",
+        weekday: "Tuesday",
+        name: "Lower",
+        exercises: [
+          { exercise_id: "barbell_rdl", name: "Barbell RDL", target_sets: 3, target_reps: "8-10" },
+          { exercise_id: "split_squat", name: "Split Squat", target_sets: 3, target_reps: "8-10" },
+          { exercise_id: "calf_raise", name: "Standing Calf Raise", target_sets: 3, target_reps: "10-15" },
+        ],
+      },
+      {
+        day_id: "pull",
+        weekday: "Thursday",
+        name: "Pull",
+        exercises: [
+          { exercise_id: "weighted_pullup", name: "Weighted Pull-Up", target_sets: 3, target_reps: "5-8" },
+          { exercise_id: "lat_pulldown", name: "Lat Pulldown", target_sets: 3, target_reps: "8-12" },
+          { exercise_id: "row", name: "Row", target_sets: 3, target_reps: "8-12" },
+        ],
+      },
+      {
+        day_id: "upper",
+        weekday: "Saturday",
+        name: "Upper",
+        exercises: [
+          { exercise_id: "military_press", name: "Military Press", target_sets: 3, target_reps: "6-8" },
+          { exercise_id: "weighted_dip", name: "Weighted Dip", target_sets: 3, target_reps: "6-10" },
+          { exercise_id: "incline_press", name: "Incline Press", target_sets: 3, target_reps: "8-10" },
+        ],
+      },
+    ],
+  };
+}
+
+function buildBodyweights(dates) {
+  const startWeight = 178.4;
+  const weeklyLoss = 0.45;
+  return dates.map((date, index) => {
+    const trend = startWeight - (weeklyLoss * index / 7);
+    const noise = Math.sin(index * 0.9) * 0.35 + Math.sin(index * 0.21) * 0.18;
+    return {
+      date,
+      weight_lb: round(trend + noise, 1),
+    };
+  });
+}
+
+function buildNutrition(dates) {
+  return dates
+    .filter((_, index) => index % 17 !== 6 && index % 29 !== 11)
+    .map((date, index) => {
+      const trainingDay = ["Monday", "Tuesday", "Thursday", "Saturday"].includes(weekday(date));
+      const baseCalories = trainingDay ? 2260 : 2020;
+      return {
+        date,
+        calories: Math.round(baseCalories + Math.sin(index * 0.7) * 140 + (index % 13 === 0 ? 260 : 0)),
+        protein_g: Math.round(168 + Math.sin(index * 0.44) * 11),
+      };
+    });
+}
+
+function buildWorkouts(dates, plan) {
+  const planByWeekday = new Map(plan.days.map((day) => [day.weekday, day]));
+  const workouts = [];
+  const liftProgress = {
+    bench_press: { base: 135, step: 0.55 },
+    incline_press: { base: 70, step: 0.3 },
+    lateral_raise: { base: 20, step: 0.08 },
+    barbell_rdl: { base: 185, step: 0.75 },
+    split_squat: { base: 45, step: 0.2 },
+    calf_raise: { base: 110, step: 0.45 },
+    weighted_pullup: { base: 10, step: 0.22 },
+    lat_pulldown: { base: 120, step: 0.5 },
+    row: { base: 115, step: 0.45 },
+    military_press: { base: 85, step: 0.28 },
+    weighted_dip: { base: 25, step: 0.25 },
+  };
+
+  dates.forEach((date, dateIndex) => {
+    const day = planByWeekday.get(weekday(date));
+    if (!day) return;
+    const skip = dateIndex % 41 === 10 || dateIndex % 53 === 17;
+    if (skip) return;
+    const shortDay = dateIndex % 37 === 8;
+
+    workouts.push({
+      workout_id: `fake-${date}-${day.day_id}`,
+      date,
+      plan_day_id: day.day_id,
+      name: day.name,
+      notes: shortDay ? "Short session. Kept main work, trimmed accessories." : "",
+      exercises: day.exercises.slice(0, shortDay ? 2 : day.exercises.length).map((exercise) => {
+        const progress = liftProgress[exercise.exercise_id] || { base: 50, step: 0.2 };
+        const load = roundToNearest(progress.base + progress.step * dateIndex + Math.sin(dateIndex * 0.3) * 3, 5);
+        const targetSets = exercise.target_sets;
+        return {
+          exercise_id: exercise.exercise_id,
+          name: exercise.name,
+          notes: dateIndex % 46 === 4 && exercise.exercise_id === "split_squat" ? "Kept depth conservative." : "",
+          sets: Array.from({ length: targetSets }, (_, setIndex) => ({
+            set_index: setIndex + 1,
+            reps: repsFor(exercise.target_reps, dateIndex, setIndex),
+            load_lb: load,
+          })),
+        };
+      }),
+    });
+  });
+
+  return workouts;
+}
+
+function buildAppleHealthXml(dates, workouts) {
+  const workoutDates = new Set(workouts.map((workout) => workout.date));
+  const lines = [
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+    "<HealthData locale=\"en_US\">",
+  ];
+
+  dates.forEach((date, index) => {
+    const trainingDay = workoutDates.has(date);
+    const active = Math.round((trainingDay ? 520 : 330) + Math.sin(index * 0.38) * 95);
+    const distance = round((trainingDay ? 2.1 : 3.0) + Math.sin(index * 0.27) * 0.75 + (index % 19 === 0 ? 2.2 : 0), 2);
+    const start = `${date} 08:00:00 -0700`;
+    const end = `${date} 21:00:00 -0700`;
+    lines.push(`  <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Apple Watch" unit="Cal" creationDate="${end}" startDate="${start}" endDate="${end}" value="${active}"/>`);
+    lines.push(`  <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Apple Watch" unit="mi" creationDate="${end}" startDate="${start}" endDate="${end}" value="${distance}"/>`);
+    if (trainingDay) {
+      const workoutStart = `${date} 18:00:00 -0700`;
+      const workoutEnd = `${date} 18:50:00 -0700`;
+      lines.push(`  <Workout workoutActivityType="HKWorkoutActivityTypeFunctionalStrengthTraining" duration="50" durationUnit="min" totalEnergyBurned="${Math.round(active * 0.55)}" totalEnergyBurnedUnit="Cal" sourceName="Apple Watch" startDate="${workoutStart}" endDate="${workoutEnd}"/>`);
+      for (let sample = 0; sample < 6; sample += 1) {
+        lines.push(`  <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Apple Watch" unit="count/min" creationDate="${workoutEnd}" startDate="${date} 18:${String(sample * 7).padStart(2, "0")}:00 -0700" endDate="${date} 18:${String(sample * 7).padStart(2, "0")}:05 -0700" value="${Math.round(118 + Math.sin(index + sample) * 18)}"/>`);
+      }
+    }
+  });
+
+  lines.push("</HealthData>", "");
+  return lines.join("\n");
+}
+
+function repsFor(range, dateIndex, setIndex) {
+  const [min, max] = range.split("-").map(Number);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return 8;
+  const span = max - min;
+  return max - ((dateIndex + setIndex) % (span + 1));
+}
+
+function weekday(date) {
+  return new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function localDate(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function addDays(date, offset) {
+  const parsed = new Date(`${date}T12:00:00Z`);
+  parsed.setUTCDate(parsed.getUTCDate() + offset);
+  return parsed.toISOString().slice(0, 10);
+}
+
+function toCsv(headers, rows) {
+  return [
+    headers.join(","),
+    ...rows.map((row) => headers.map((header) => row[header]).join(",")),
+    "",
+  ].join("\n");
+}
+
+function parseArgs(items) {
+  const output = {};
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (!item.startsWith("--")) continue;
+    const key = item.slice(2);
+    const next = items[index + 1];
+    output[key] = next && !next.startsWith("--") ? next : true;
+    if (output[key] === next) index += 1;
+  }
+  return output;
+}
+
+function round(value, decimals) {
+  return Number(value.toFixed(decimals));
+}
+
+function roundToNearest(value, nearest) {
+  return Math.round(value / nearest) * nearest;
+}

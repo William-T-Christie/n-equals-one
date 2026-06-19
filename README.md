@@ -56,6 +56,18 @@ Copy fake fixtures into the ignored local data inbox:
 npm run seed:fixtures
 ```
 
+Generate a larger fake demo history:
+
+```bash
+npm run fake:data
+```
+
+Clear ignored local demo/import/output data:
+
+```bash
+npm run data:clear
+```
+
 Run the local update pipeline:
 
 ```bash
@@ -96,5 +108,17 @@ Ignored:
 - Excel outputs
 - Dependencies
 - Build output
+
+## Fake Data
+
+Use `npm run fake:data` to generate a few months of fake bodyweight, nutrition, workout, plan, and Apple Health-like data into `data/inbox/`.
+
+Those generated files are ignored by Git. They are for local UI and pipeline testing only.
+
+To clear local generated data later:
+
+```bash
+npm run data:clear
+```
 
 There is no Git remote by default.

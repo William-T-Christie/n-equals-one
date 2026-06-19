@@ -5,6 +5,8 @@
   "type": "module",
   "description": "Private fitness tracking for a sample size of one.",
   "scripts": {
+    "data:clear": "node tools/clear-local-data.mjs",
+    "fake:data": "node tools/generate-fake-data.mjs",
     "seed:fixtures": "node tools/seed-fixtures.mjs",
     "update": "node packages/ingestion/src/update.mjs",
     "dashboard": "node apps/dashboard/server.mjs",

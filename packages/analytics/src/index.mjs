@@ -5,12 +5,13 @@ const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 export function buildProcessed(state) {
   const latestDate = findLatestDate(state);
   const weekDates = latestDate ? currentWeekDates(latestDate) : [];
-  const masterDaily = buildMasterDaily(state, weekDates);
+  const visibleWeekDates = latestDate ? weekDates.filter((date) => date <= latestDate) : [];
+  const masterDaily = buildMasterDaily(state, visibleWeekDates);
   const trainingSessions = buildTrainingSessions(state.workouts);
   const trainingSets = buildTrainingSets(state.workouts);
-  const planActual = buildPlanActual(state.plans, state.workouts, weekDates);
+  const planActual = buildPlanActual(state.plans, state.workouts, visibleWeekDates);
   const bodyweightTrend = buildBodyweightTrend(state.bodyweights);
-  const dataFreshness = buildDataFreshness(state, weekDates);
+  const dataFreshness = buildDataFreshness(state, visibleWeekDates);
   const weeklyReview = buildWeeklyReview({ bodyweightTrend, planActual, dataFreshness });
 
   return {
