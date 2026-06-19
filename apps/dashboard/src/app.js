@@ -12,7 +12,11 @@ updateButton.addEventListener("click", async () => {
   }
 });
 
-await load();
+try {
+  await load();
+} catch (error) {
+  renderError(error);
+}
 
 async function load() {
   const [review, bodyweight, plan, freshness] = await Promise.all([
@@ -30,7 +34,15 @@ async function load() {
 
 async function getJson(path) {
   const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   return response.json();
+}
+
+function renderError(error) {
+  const review = document.querySelector("#review");
+  review.querySelector("h2").textContent = "Could not load dashboard data";
+  review.querySelector("p:not(.eyebrow)").textContent = error.message;
+  review.querySelector("strong").textContent = "Run npm run update, then refresh.";
 }
 
 function renderReview(review) {
