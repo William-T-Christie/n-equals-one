@@ -116,6 +116,7 @@ function render() {
   renderMetrics();
   renderCharts();
   renderWeekList();
+  renderRecoveryWidget();
   renderFreshness();
   renderReviewPage();
   renderTable();
@@ -201,15 +202,35 @@ function renderCharts() {
   const daily = state.snapshot.tables.masterDaily;
   const weightRows = daily.filter((row) => number(row.weight_lb)).slice(-90);
   setText("#bodyweight-range", weightRows.length ? `${weightRows[0].date} to ${last(weightRows).date}` : "-");
-  document.querySelector("#bodyweight-chart").innerHTML = lineChart(weightRows, "weight_lb", {
-    label: "Weight",
-    suffix: "lb",
-    stroke: "#111111",
-    fill: "#f0ede7",
-  });
+  document.querySelector("#bodyweight-chart").innerHTML = bodyweightChart(weightRows);
 
   const energyRows = daily.slice(-28);
-  document.querySelector("#energy-chart").innerHTML = barTrend(energyRows);
+  document.querySelector("#energy-chart").innerHTML = energyBalanceChart(energyRows);
+}
+
+function renderRecoveryWidget() {
+  const rows = state.snapshot.tables.masterDaily.slice(-28);
+  if (!rows.length) {
+    document.querySelector("#recovery-widget").innerHTML = emptyState("Need more data.");
+    return;
+  }
+
+  const latest = last(rows) || {};
+  const sleepAvg = average(rows.slice(-7).map((row) => number(row.sleep_hours)));
+  const hrvAvg = average(rows.slice(-7).map((row) => number(row.hrv_sdnn_ms)));
+  const rhrAvg = average(rows.slice(-7).map((row) => number(row.resting_hr_bpm)));
+  const readiness = recoveryLabel(sleepAvg, hrvAvg, rhrAvg);
+
+  document.querySelector("#recovery-widget").innerHTML = `
+    <div class="recovery-score ${readiness.tone}">
+      <span>Current read</span>
+      <strong>${escapeHtml(readiness.label)}</strong>
+      <p>${escapeHtml(readiness.note)}</p>
+    </div>
+    ${recoveryRow("Sleep", latest.sleep_hours ? `${formatNumber(latest.sleep_hours, 1)} h` : "--", "7-day avg", sparkline(rows, "sleep_hours", { goodHigh: true }))}
+    ${recoveryRow("HRV", latest.hrv_sdnn_ms ? `${formatNumber(latest.hrv_sdnn_ms, 0)} ms` : "--", "Higher is usually better", sparkline(rows, "hrv_sdnn_ms", { goodHigh: true }))}
+    ${recoveryRow("Resting HR", latest.resting_hr_bpm ? `${formatNumber(latest.resting_hr_bpm, 0)} bpm` : "--", "Lower is usually better", sparkline(rows, "resting_hr_bpm", { goodHigh: false }))}
+  `;
 }
 
 function renderWeekList() {
@@ -462,51 +483,285 @@ function dataTable(rows, columns) {
   `;
 }
 
-function lineChart(rows, key, options = {}) {
-  const values = rows.map((row) => number(row[key])).filter(Number.isFinite);
-  if (values.length < 2) return emptyState("Need more data.");
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const pad = Math.max((max - min) * 0.16, 1);
-  const width = 720;
-  const height = 260;
-  const points = rows.map((row, index) => {
-    const value = number(row[key]);
-    const x = (index / Math.max(1, rows.length - 1)) * width;
-    const y = height - ((value - min + pad) / (max - min + pad * 2)) * height;
-    return [x, y, value, row.date];
-  }).filter((point) => Number.isFinite(point[2]));
-  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `${line} ${width},${height} 0,${height}`;
-  const latest = last(points);
+function bodyweightChart(rows) {
+  const target = 168;
+  const data = rows
+    .map((row, index) => ({ index, date: row.date, value: number(row.weight_lb) }))
+    .filter((row) => Number.isFinite(row.value));
+  if (data.length < 2) return emptyState("Need more data.");
+
+  const avgPoints = movingAveragePoints(data, 7);
+  const latest = last(data);
+  const avg7 = average(data.slice(-7).map((row) => row.value));
+  const previousAvg7 = average(data.slice(-14, -7).map((row) => row.value));
+  const trend = Number.isFinite(avg7) && Number.isFinite(previousAvg7) ? avg7 - previousAvg7 : null;
+  const values = [
+    ...data.map((row) => row.value),
+    ...avgPoints.map((row) => row.value),
+    target - 0.75,
+    target + 0.75,
+  ];
+  const compact = typeof window !== "undefined" && window.matchMedia("(max-width: 620px)").matches;
+  const chart = makeScale({
+    width: compact ? 430 : 820,
+    height: compact ? 340 : 330,
+    margins: compact
+      ? { top: 18, right: 14, bottom: 36, left: 40 }
+      : { top: 18, right: 18, bottom: 38, left: 54 },
+    xMax: data.length - 1,
+    values,
+  });
+  const dailyLine = toPolyline(data.map((row) => [chart.x(row.index), chart.y(row.value)]));
+  const avgLine = toPolyline(avgPoints.map((row) => [chart.x(row.index), chart.y(row.value)]));
+  const area = `${avgLine} ${chart.x(last(avgPoints).index)},${chart.bottom} ${chart.x(avgPoints[0].index)},${chart.bottom}`;
+  const grid = chart.ticks.map((tick) => `
+    <g>
+      <line class="grid-line" x1="${chart.left}" x2="${chart.right}" y1="${chart.y(tick)}" y2="${chart.y(tick)}"></line>
+      <text class="axis-label" x="8" y="${chart.y(tick) + 4}">${formatNumber(tick, 0)}</text>
+    </g>
+  `).join("");
+  const targetTop = chart.y(target + 0.75);
+  const targetBottom = chart.y(target - 0.75);
+  const xLabels = [data[0], data[Math.floor(data.length / 2)], latest].map((row) => `
+    <text class="axis-label" x="${chart.x(row.index)}" y="${chart.height - 8}" text-anchor="middle">${monthDay(row.date)}</text>
+  `).join("");
+  const dots = data
+    .filter((row, index) => index % 7 === 0 || row === latest)
+    .map((row) => `<circle class="daily-dot" cx="${chart.x(row.index)}" cy="${chart.y(row.value)}" r="${row === latest ? 4.5 : 2.2}"></circle>`)
+    .join("");
+
   return `
-    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttr(options.label || key)} chart">
-      <polyline points="${area}" fill="${options.fill || "#f5f3ee"}" stroke="none"></polyline>
-      <polyline points="${line}" fill="none" stroke="${options.stroke || "#111"}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
-      <circle cx="${latest[0].toFixed(1)}" cy="${latest[1].toFixed(1)}" r="5" fill="${options.stroke || "#111"}"></circle>
-    </svg>
-    <div class="chart-caption">${formatNumber(latest[2], 1)} ${options.suffix || ""} on ${latest[3]}</div>
+    <div class="chart-composite weight-composite">
+      <div class="chart-canvas refined">
+        <svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="Bodyweight trend chart">
+          ${grid}
+          <rect class="target-band" x="${chart.left}" y="${targetTop}" width="${chart.plotWidth}" height="${targetBottom - targetTop}"></rect>
+          <line class="target-line" x1="${chart.left}" x2="${chart.right}" y1="${chart.y(target)}" y2="${chart.y(target)}"></line>
+          <text class="target-label" x="${chart.right - 4}" y="${chart.y(target) - 8}" text-anchor="end">Target ${target}</text>
+          <polyline class="avg-area" points="${area}"></polyline>
+          <polyline class="daily-line" points="${dailyLine}"></polyline>
+          <polyline class="avg-line" points="${avgLine}"></polyline>
+          ${dots}
+          ${xLabels}
+        </svg>
+      </div>
+      <div class="chart-stat-stack">
+        ${chartStat("Latest", `${formatNumber(latest.value, 1)} lb`, latest.date)}
+        ${chartStat("7-day avg", Number.isFinite(avg7) ? `${formatNumber(avg7, 1)} lb` : "--", trendCopy(trend))}
+        ${chartStat("To target", `${signed(latest.value - target, 1)} lb`, "from 168 lb")}
+        ${chartStat("Pace", trendRateCopy(trend), `${data.length} weigh-ins`)}
+      </div>
+    </div>
   `;
 }
 
-function barTrend(rows) {
-  if (!rows.length) return emptyState("Need more data.");
-  const max = Math.max(...rows.map((row) => number(row.calories) || 0), ...rows.map((row) => (number(row.active_calories) || 0) + (number(row.basal_calories) || 0)));
+function energyBalanceChart(rows) {
+  const data = rows.map((row, index) => {
+    const intake = number(row.calories);
+    const active = number(row.active_calories);
+    const basal = number(row.basal_calories);
+    const burn = Number.isFinite(active) && Number.isFinite(basal) ? active + basal : NaN;
+    return {
+      index,
+      date: row.date,
+      intake,
+      burn,
+      delta: Number.isFinite(intake) && Number.isFinite(burn) ? intake - burn : NaN,
+    };
+  }).filter((row) => Number.isFinite(row.intake) && Number.isFinite(row.burn));
+  if (!data.length) return emptyState("Need more data.");
+
+  const avgIntake = average(data.map((row) => row.intake).filter(Boolean));
+  const avgBurn = average(data.map((row) => row.burn).filter(Boolean));
+  const avgDelta = average(data.map((row) => row.delta));
+  const width = 420;
+  const height = 238;
+  const top = 26;
+  const bottom = 198;
+  const left = 26;
+  const right = 410;
+  const plotWidth = right - left;
+  const step = plotWidth / data.length;
+  const barWidth = Math.max(5, step * 0.62);
+  const maxAbsDelta = Math.max(250, ...data.map((row) => Math.abs(row.delta || 0)));
+  const baseline = top + (bottom - top) / 2;
+  const yDelta = (value) => baseline - (value / maxAbsDelta) * ((bottom - top) / 2);
+
+  const bars = data.map((row, index) => {
+    const x = left + index * step + (step - barWidth) / 2;
+    const delta = Number.isFinite(row.delta) ? row.delta : 0;
+    const y = yDelta(delta);
+    const tone = delta > 0 ? "surplus" : "deficit";
+    const topY = Math.min(y, baseline);
+    const heightValue = Math.max(3, Math.abs(y - baseline));
+    return `
+      <g>
+        <rect class="energy-net ${tone}" x="${x}" y="${topY}" width="${barWidth}" height="${heightValue}" rx="4"></rect>
+      </g>
+    `;
+  }).join("");
+
+  const labels = [
+    { value: maxAbsDelta, label: `+${formatCompact(maxAbsDelta)}` },
+    { value: 0, label: "0" },
+    { value: -maxAbsDelta, label: `-${formatCompact(maxAbsDelta)}` },
+  ].map((tick) => `
+    <line class="${tick.value === 0 ? "zero-line" : "grid-line"}" x1="${left}" x2="${right}" y1="${yDelta(tick.value)}" y2="${yDelta(tick.value)}"></line>
+    <text class="axis-label" x="0" y="${yDelta(tick.value) + 4}">${tick.label}</text>
+  `).join("");
+  const deltaText = Number.isFinite(avgDelta)
+    ? `${avgDelta <= 0 ? "Avg deficit" : "Avg surplus"} ${formatNumber(Math.abs(avgDelta), 0)}`
+    : "Need more nutrition";
+
   return `
-    <div class="bar-chart">
-      ${rows.map((row) => {
-        const intake = number(row.calories) || 0;
-        const burn = (number(row.active_calories) || 0) + (number(row.basal_calories) || 0);
-        return `
-          <div class="bar-day" title="${escapeAttr(row.date)}">
-            <span class="bar burn" style="height:${Math.max(4, (burn / max) * 100)}%"></span>
-            <span class="bar intake" style="height:${Math.max(4, (intake / max) * 100)}%"></span>
-          </div>
-        `;
-      }).join("")}
+    <div class="energy-widget">
+      <div class="energy-headline">
+        <span>Balance</span>
+        <strong>${escapeHtml(deltaText)}</strong>
+        <em>per logged day</em>
+      </div>
+      <svg class="energy-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Energy balance chart">
+        ${labels}
+        ${bars}
+        <text class="axis-label" x="${left}" y="${height - 8}">${monthDay(data[0].date)}</text>
+        <text class="axis-label" x="${right}" y="${height - 8}" text-anchor="end">${monthDay(last(data).date)}</text>
+      </svg>
+      <div class="energy-stat-row">
+        ${miniStat("Intake", Number.isFinite(avgIntake) ? formatNumber(avgIntake, 0) : "--")}
+        ${miniStat("Burn", Number.isFinite(avgBurn) ? formatNumber(avgBurn, 0) : "--")}
+        ${miniStat("Days", String(data.length))}
+      </div>
+      <div class="legend refined"><span class="key deficit"></span> Deficit <span class="key surplus"></span> Surplus <span class="key zero"></span> Maintenance line</div>
     </div>
-    <div class="legend"><span class="key burn"></span> Burn <span class="key intake"></span> Intake</div>
   `;
+}
+
+function chartStat(label, value, note) {
+  return `
+    <div class="chart-stat">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(value)}</strong>
+      <em>${escapeHtml(note || "")}</em>
+    </div>
+  `;
+}
+
+function miniStat(label, value) {
+  return `
+    <div class="mini-stat">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(value)}</strong>
+    </div>
+  `;
+}
+
+function recoveryRow(label, value, note, chart) {
+  return `
+    <div class="recovery-row">
+      <div>
+        <span>${escapeHtml(label)}</span>
+        <strong>${escapeHtml(value)}</strong>
+        <em>${escapeHtml(note)}</em>
+      </div>
+      ${chart}
+    </div>
+  `;
+}
+
+function sparkline(rows, key, options = {}) {
+  const data = rows
+    .map((row, index) => ({ index, value: number(row[key]) }))
+    .filter((row) => Number.isFinite(row.value));
+  if (data.length < 2) return `<div class="spark-empty"></div>`;
+  const values = data.map((row) => row.value);
+  const chart = makeScale({
+    width: 156,
+    height: 48,
+    margins: { top: 6, right: 4, bottom: 6, left: 4 },
+    xMax: data.length - 1,
+    values,
+    tickCount: 2,
+  });
+  const line = toPolyline(data.map((row) => [chart.x(row.index), chart.y(row.value)]));
+  const latest = last(data);
+  const first = data[0];
+  const good = options.goodHigh ? latest.value >= first.value : latest.value <= first.value;
+  return `
+    <svg class="sparkline ${good ? "good" : "watch"}" viewBox="0 0 ${chart.width} ${chart.height}" aria-hidden="true">
+      <polyline points="${line}" fill="none"></polyline>
+      <circle cx="${chart.x(latest.index)}" cy="${chart.y(latest.value)}" r="3"></circle>
+    </svg>
+  `;
+}
+
+function recoveryLabel(sleepAvg, hrvAvg, rhrAvg) {
+  if ((Number.isFinite(sleepAvg) && sleepAvg < 6) || (Number.isFinite(hrvAvg) && hrvAvg < 40) || (Number.isFinite(rhrAvg) && rhrAvg > 66)) {
+    return { label: "Low", note: "Keep training conservative.", tone: "low" };
+  }
+  if ((Number.isFinite(sleepAvg) && sleepAvg >= 7) && (Number.isFinite(hrvAvg) && hrvAvg >= 50) && (!Number.isFinite(rhrAvg) || rhrAvg <= 64)) {
+    return { label: "Good", note: "Recovery inputs look supportive.", tone: "good" };
+  }
+  return { label: "Watch", note: "Fine, but not a green light.", tone: "watch" };
+}
+
+function movingAveragePoints(data, windowSize) {
+  return data.map((row, index) => {
+    const slice = data.slice(Math.max(0, index - windowSize + 1), index + 1);
+    return {
+      index: row.index,
+      date: row.date,
+      value: average(slice.map((item) => item.value)),
+    };
+  }).filter((row) => Number.isFinite(row.value));
+}
+
+function makeScale({ width, height, margins, xMax, values, tickCount = 5 }) {
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const pad = Math.max((rawMax - rawMin) * 0.14, 1);
+  const min = rawMin - pad;
+  const max = rawMax + pad;
+  const left = margins.left;
+  const right = width - margins.right;
+  const top = margins.top;
+  const bottom = height - margins.bottom;
+  const plotWidth = right - left;
+  const plotHeight = bottom - top;
+  return {
+    width,
+    height,
+    left,
+    right,
+    top,
+    bottom,
+    plotWidth,
+    plotHeight,
+    ticks: ticks(min, max, tickCount),
+    x: (index) => left + (index / Math.max(1, xMax)) * plotWidth,
+    y: (value) => bottom - ((value - min) / Math.max(1, max - min)) * plotHeight,
+  };
+}
+
+function ticks(min, max, count) {
+  const step = (max - min) / Math.max(1, count - 1);
+  return Array.from({ length: count }, (_, index) => min + step * index);
+}
+
+function toPolyline(points) {
+  return points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+}
+
+function trendCopy(value) {
+  if (!Number.isFinite(value)) return "Need more data";
+  if (value < -0.25) return `${signed(value, 2)} lb vs prior`;
+  if (value > 0.25) return `${signed(value, 2)} lb vs prior`;
+  return "Stable vs prior";
+}
+
+function trendRateCopy(value) {
+  if (!Number.isFinite(value)) return "--";
+  if (Math.abs(value) < 0.05) return "flat";
+  return `${signed(value, 2)} lb/wk`;
 }
 
 function detailRow(label, value) {
@@ -574,6 +829,10 @@ function shortWeekday(date) {
   return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 }
 
+function monthDay(date) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+}
+
 function formatCell(value, key) {
   if (value === undefined || value === null || value === "") return "";
   if (key.includes("calories") || key === "calories" || key === "step_count") return Math.round(Number(value)).toLocaleString();
@@ -599,6 +858,7 @@ function average(values) {
 }
 
 function number(value) {
+  if (value === "" || value === null || value === undefined) return NaN;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : NaN;
 }

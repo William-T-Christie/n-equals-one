@@ -9,6 +9,7 @@ coverage/
 # Logs and local runtime files
 *.log
 .DS_Store
+apps/dashboard/screenshots/
 
 # Private local fitness data. Keep structure with .gitkeep only.
 data/**
