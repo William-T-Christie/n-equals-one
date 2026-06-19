@@ -15,30 +15,30 @@ const state = {
 const tableColumns = {
   masterDaily: [
     ["date", "Date"],
-    ["weight_lb", "Weight"],
-    ["calories", "Cal"],
-    ["protein_g", "Protein"],
-    ["active_calories", "Active"],
-    ["basal_calories", "Basal"],
-    ["step_count", "Steps"],
-    ["sleep_hours", "Sleep"],
-    ["hrv_sdnn_ms", "HRV"],
-    ["workouts", "Workouts"],
+    ["weight_lb", "Weight", "num"],
+    ["calories", "Cal", "num"],
+    ["protein_g", "Protein", "num"],
+    ["active_calories", "Active", "num"],
+    ["basal_calories", "Basal", "num"],
+    ["step_count", "Steps", "num"],
+    ["sleep_hours", "Sleep", "num"],
+    ["hrv_sdnn_ms", "HRV", "num"],
+    ["workouts", "Workouts", "num"],
   ],
   trainingSessions: [
     ["date", "Date"],
     ["name", "Session"],
-    ["plan_day_id", "Plan"],
-    ["exercise_count", "Exercises"],
-    ["set_count", "Sets"],
+    ["plan_day_id", "Plan", "mono"],
+    ["exercise_count", "Exercises", "num"],
+    ["set_count", "Sets", "num"],
   ],
   trainingSets: [
     ["date", "Date"],
     ["exercise_name", "Exercise"],
-    ["set_index", "Set"],
-    ["reps", "Reps"],
-    ["load_lb", "Load"],
-    ["workout_id", "Workout"],
+    ["set_index", "Set", "num"],
+    ["reps", "Reps", "num"],
+    ["load_lb", "Load", "num"],
+    ["workout_id", "Workout", "mono"],
   ],
 };
 
@@ -149,42 +149,50 @@ function renderMetrics() {
   const metrics = [
     {
       label: "Bodyweight",
-      value: Number.isFinite(latestWeight) ? `${formatNumber(latestWeight, 1)} lb` : "--",
+      num: Number.isFinite(latestWeight) ? formatNumber(latestWeight, 1) : null,
+      unit: "lb",
       note: weightDelta === null ? "Need more history" : `${signed(weightDelta, 1)} lb vs prior week`,
     },
     {
       label: "Training",
-      value: plan.planned_sessions ? `${plan.logged_sessions}/${plan.planned_sessions}` : `${sessions.length}`,
+      num: plan.planned_sessions ? `${plan.logged_sessions}/${plan.planned_sessions}` : `${sessions.length}`,
+      unit: "",
       note: plan.summary || "Sessions logged",
     },
     {
       label: "Protein",
-      value: Number.isFinite(avgProtein) ? `${Math.round(avgProtein)} g` : "--",
+      num: Number.isFinite(avgProtein) ? `${Math.round(avgProtein)}` : null,
+      unit: "g",
       note: "7-day average",
     },
     {
       label: "Calories",
-      value: Number.isFinite(avgCalories) ? `${Math.round(avgCalories)}` : "--",
+      num: Number.isFinite(avgCalories) ? `${Math.round(avgCalories)}` : null,
+      unit: "kcal",
       note: "7-day average",
     },
     {
       label: "Recovery",
-      value: Number.isFinite(avgSleep) ? `${formatNumber(avgSleep, 1)} h` : "--",
+      num: Number.isFinite(avgSleep) ? formatNumber(avgSleep, 1) : null,
+      unit: "h",
       note: `Sleep avg${latest.hrv_sdnn_ms ? `, HRV ${latest.hrv_sdnn_ms}` : ""}`,
     },
     {
       label: "Steps",
-      value: Number.isFinite(avgSteps) ? formatCompact(avgSteps) : "--",
+      num: Number.isFinite(avgSteps) ? formatCompact(avgSteps) : null,
+      unit: "",
       note: "7-day average",
     },
     {
       label: "Set volume",
-      value: `${sets.length}`,
+      num: `${sets.length}`,
+      unit: "",
       note: "Total imported sets",
     },
     {
       label: "Data",
-      value: `${daily.length}`,
+      num: `${daily.length}`,
+      unit: "",
       note: "Daily rows",
     },
   ];
@@ -192,7 +200,7 @@ function renderMetrics() {
   document.querySelector("#metric-grid").innerHTML = metrics.map((metric) => `
     <article class="metric-card">
       <span>${escapeHtml(metric.label)}</span>
-      <strong>${escapeHtml(metric.value)}</strong>
+      <strong>${valueUnit(metric.num, metric.unit)}</strong>
       <p>${escapeHtml(metric.note)}</p>
     </article>
   `).join("");
@@ -201,8 +209,9 @@ function renderMetrics() {
 function renderCharts() {
   const daily = state.snapshot.tables.masterDaily;
   const weightRows = daily.filter((row) => number(row.weight_lb)).slice(-90);
-  setText("#bodyweight-range", weightRows.length ? `${weightRows[0].date} to ${last(weightRows).date}` : "-");
+  setText("#bodyweight-range", weightRows.length ? `${monthDay(weightRows[0].date)} – ${monthDay(last(weightRows).date)}` : "—");
   document.querySelector("#bodyweight-chart").innerHTML = bodyweightChart(weightRows);
+  wireBodyweightHover(document.querySelector("#bodyweight-chart"));
 
   const energyRows = daily.slice(-28);
   document.querySelector("#energy-chart").innerHTML = energyBalanceChart(energyRows);
@@ -220,16 +229,17 @@ function renderRecoveryWidget() {
   const hrvAvg = average(rows.slice(-7).map((row) => number(row.hrv_sdnn_ms)));
   const rhrAvg = average(rows.slice(-7).map((row) => number(row.resting_hr_bpm)));
   const readiness = recoveryLabel(sleepAvg, hrvAvg, rhrAvg);
+  const dotTone = { good: "green", watch: "yellow", low: "red" }[readiness.tone] || "neutral";
 
   document.querySelector("#recovery-widget").innerHTML = `
-    <div class="recovery-score ${readiness.tone}">
+    <div class="recovery-score">
       <span>Current read</span>
-      <strong>${escapeHtml(readiness.label)}</strong>
+      <strong><span class="dot ${dotTone}"></span>${escapeHtml(readiness.label)}</strong>
       <p>${escapeHtml(readiness.note)}</p>
     </div>
-    ${recoveryRow("Sleep", latest.sleep_hours ? `${formatNumber(latest.sleep_hours, 1)} h` : "--", "7-day avg", sparkline(rows, "sleep_hours", { goodHigh: true }))}
-    ${recoveryRow("HRV", latest.hrv_sdnn_ms ? `${formatNumber(latest.hrv_sdnn_ms, 0)} ms` : "--", "Higher is usually better", sparkline(rows, "hrv_sdnn_ms", { goodHigh: true }))}
-    ${recoveryRow("Resting HR", latest.resting_hr_bpm ? `${formatNumber(latest.resting_hr_bpm, 0)} bpm` : "--", "Lower is usually better", sparkline(rows, "resting_hr_bpm", { goodHigh: false }))}
+    ${recoveryRow("Sleep", latest.sleep_hours ? formatNumber(latest.sleep_hours, 1) : null, "h", "7-day avg", sparkline(rows, "sleep_hours", { goodHigh: true }))}
+    ${recoveryRow("HRV", latest.hrv_sdnn_ms ? formatNumber(latest.hrv_sdnn_ms, 0) : null, "ms", "Higher is usually better", sparkline(rows, "hrv_sdnn_ms", { goodHigh: true }))}
+    ${recoveryRow("Resting HR", latest.resting_hr_bpm ? formatNumber(latest.resting_hr_bpm, 0) : null, "bpm", "Lower is usually better", sparkline(rows, "resting_hr_bpm", { goodHigh: false }))}
   `;
 }
 
@@ -246,13 +256,14 @@ function renderWeekList() {
     if (planDay && session) status = "Logged";
     else if (planDay && date <= latestDate) status = "Missing";
     else if (planDay) status = "Planned";
+    const statusDot = { Logged: "green", Missing: "red", Planned: "yellow", Rest: "neutral" }[status] || "neutral";
     return `
-      <div class="list-row ${status.toLowerCase()}">
+      <div class="list-row">
         <div>
-          <strong>${shortWeekday(date)}</strong>
+          <strong>${escapeHtml(shortWeekday(date))}</strong>
           <span>${escapeHtml(planDay?.name || "Rest")}</span>
         </div>
-        <em>${status}</em>
+        <span class="status"><span class="dot ${statusDot}"></span>${escapeHtml(status)}</span>
       </div>
     `;
   }).join("");
@@ -318,22 +329,25 @@ function renderTable() {
 
 function renderImports() {
   const runs = [...(state.snapshot.imports.importRuns || [])].slice(-8).reverse();
-  document.querySelector("#import-runs-list").innerHTML = runs.length ? runs.map((run) => `
-    <div class="list-row ${run.status}">
+  document.querySelector("#import-runs-list").innerHTML = runs.length ? runs.map((run) => {
+    const tone = { succeeded: "green", failed: "red", running: "yellow" }[run.status] || "neutral";
+    return `
+    <div class="list-row">
       <div>
-        <strong>${escapeHtml(run.status)}</strong>
-        <span>${escapeHtml(run.started_at || "")}</span>
+        <strong><span class="dot ${tone}"></span>${escapeHtml(capitalize(run.status))}</strong>
+        <span>${escapeHtml(formatTimestamp(run.started_at))}</span>
       </div>
       <em>${run.source_files_imported}/${run.source_files_seen}</em>
     </div>
-  `).join("") : emptyState("No import runs yet.");
+  `;
+  }).join("") : emptyState("No import runs yet.");
 
   const files = [...(state.snapshot.imports.sourceFiles || [])].slice(-60).reverse();
   document.querySelector("#source-files-table").innerHTML = dataTable(files, [
     ["source_type", "Type"],
     ["status", "Status"],
-    ["records_imported", "Rows"],
-    ["path", "Path"],
+    ["records_imported", "Rows", "num"],
+    ["path", "Path", "mono"],
   ]);
 }
 
@@ -470,17 +484,23 @@ function dataTable(rows, columns) {
   return `
     <table>
       <thead>
-        <tr>${columns.map(([, label]) => `<th>${escapeHtml(label)}</th>`).join("")}</tr>
+        <tr>${columns.map(([, label, type]) => `<th class="${cellClass(type)}">${escapeHtml(label)}</th>`).join("")}</tr>
       </thead>
       <tbody>
         ${rows.map((row) => `
           <tr>
-            ${columns.map(([key]) => `<td>${escapeHtml(formatCell(row[key], key))}</td>`).join("")}
+            ${columns.map(([key, , type]) => `<td class="${cellClass(type)}">${escapeHtml(formatCell(row[key], key))}</td>`).join("")}
           </tr>
         `).join("")}
       </tbody>
     </table>
   `;
+}
+
+function cellClass(type) {
+  if (type === "num") return "numeric";
+  if (type === "mono") return "mono";
+  return "";
 }
 
 function bodyweightChart(rows) {
@@ -525,14 +545,22 @@ function bodyweightChart(rows) {
   const xLabels = [data[0], data[Math.floor(data.length / 2)], latest].map((row) => `
     <text class="axis-label" x="${chart.x(row.index)}" y="${chart.height - 8}" text-anchor="middle">${monthDay(row.date)}</text>
   `).join("");
+  const avgByIndex = new Map(avgPoints.map((row) => [row.index, row.value]));
   const dots = data
     .filter((row, index) => index % 7 === 0 || row === latest)
-    .map((row) => `<circle class="daily-dot" cx="${chart.x(row.index)}" cy="${chart.y(row.value)}" r="${row === latest ? 4.5 : 2.2}"></circle>`)
+    .map((row) => `<circle class="daily-dot" cx="${chart.x(row.index)}" cy="${chart.y(row.value)}" r="${row === latest ? 4 : 2}"></circle>`)
     .join("");
+  const hoverPoints = data.map((row) => ({
+    px: Number(chart.x(row.index).toFixed(1)),
+    py: Number(chart.y(row.value).toFixed(1)),
+    date: row.date,
+    v: Number(row.value.toFixed(1)),
+    avg: avgByIndex.has(row.index) ? Number(avgByIndex.get(row.index).toFixed(1)) : null,
+  }));
 
   return `
     <div class="chart-composite weight-composite">
-      <div class="chart-canvas refined">
+      <div class="chart-canvas" data-vw="${chart.width}" data-vh="${chart.height}" data-points='${escapeAttr(JSON.stringify(hoverPoints))}'>
         <svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="Bodyweight trend chart">
           ${grid}
           <rect class="target-band" x="${chart.left}" y="${targetTop}" width="${chart.plotWidth}" height="${targetBottom - targetTop}"></rect>
@@ -542,14 +570,17 @@ function bodyweightChart(rows) {
           <polyline class="daily-line" points="${dailyLine}"></polyline>
           <polyline class="avg-line" points="${avgLine}"></polyline>
           ${dots}
+          <line class="hover-guide" x1="0" x2="0" y1="${chart.top}" y2="${chart.bottom}" style="display:none"></line>
+          <circle class="hover-dot" r="4" cx="0" cy="0" style="display:none"></circle>
           ${xLabels}
         </svg>
+        <div class="chart-tooltip" hidden></div>
       </div>
       <div class="chart-stat-stack">
-        ${chartStat("Latest", `${formatNumber(latest.value, 1)} lb`, latest.date)}
-        ${chartStat("7-day avg", Number.isFinite(avg7) ? `${formatNumber(avg7, 1)} lb` : "--", trendCopy(trend))}
-        ${chartStat("To target", `${signed(latest.value - target, 1)} lb`, "from 168 lb")}
-        ${chartStat("Pace", trendRateCopy(trend), `${data.length} weigh-ins`)}
+        ${chartStat("Latest", valueUnit(formatNumber(latest.value, 1), "lb"), monthDay(latest.date))}
+        ${chartStat("7-day avg", Number.isFinite(avg7) ? valueUnit(formatNumber(avg7, 1), "lb") : valueUnit(null), trendCopy(trend))}
+        ${chartStat("To target", valueUnit(signed(latest.value - target, 1), "lb"), `from ${target} lb`)}
+        ${chartStat("Pace", `<span class="num">${escapeHtml(trendRateCopy(trend))}</span>`, `${data.length} weigh-ins`)}
       </div>
     </div>
   `;
@@ -627,40 +658,40 @@ function energyBalanceChart(rows) {
         <text class="axis-label" x="${right}" y="${height - 8}" text-anchor="end">${monthDay(last(data).date)}</text>
       </svg>
       <div class="energy-stat-row">
-        ${miniStat("Intake", Number.isFinite(avgIntake) ? formatNumber(avgIntake, 0) : "--")}
-        ${miniStat("Burn", Number.isFinite(avgBurn) ? formatNumber(avgBurn, 0) : "--")}
-        ${miniStat("Days", String(data.length))}
+        ${miniStat("Intake", Number.isFinite(avgIntake) ? valueUnit(formatNumber(avgIntake, 0), "") : valueUnit(null))}
+        ${miniStat("Burn", Number.isFinite(avgBurn) ? valueUnit(formatNumber(avgBurn, 0), "") : valueUnit(null))}
+        ${miniStat("Days", valueUnit(String(data.length), ""))}
       </div>
-      <div class="legend refined"><span class="key deficit"></span> Deficit <span class="key surplus"></span> Surplus <span class="key zero"></span> Maintenance line</div>
+      <p class="energy-caption">Intake minus burn per logged day. Below the line is a deficit, above is a surplus.</p>
     </div>
   `;
 }
 
-function chartStat(label, value, note) {
+function chartStat(label, valueHtml, note) {
   return `
     <div class="chart-stat">
       <span>${escapeHtml(label)}</span>
-      <strong>${escapeHtml(value)}</strong>
+      <strong>${valueHtml}</strong>
       <em>${escapeHtml(note || "")}</em>
     </div>
   `;
 }
 
-function miniStat(label, value) {
+function miniStat(label, valueHtml) {
   return `
     <div class="mini-stat">
       <span>${escapeHtml(label)}</span>
-      <strong>${escapeHtml(value)}</strong>
+      <strong>${valueHtml}</strong>
     </div>
   `;
 }
 
-function recoveryRow(label, value, note, chart) {
+function recoveryRow(label, num, unit, note, chart) {
   return `
     <div class="recovery-row">
       <div>
         <span>${escapeHtml(label)}</span>
-        <strong>${escapeHtml(value)}</strong>
+        <strong>${valueUnit(num, unit)}</strong>
         <em>${escapeHtml(note)}</em>
       </div>
       ${chart}
@@ -775,6 +806,94 @@ function detailRow(label, value) {
 
 function emptyState(text) {
   return `<div class="empty">${escapeHtml(text)}</div>`;
+}
+
+function valueUnit(num, unit) {
+  if (num === null || num === undefined || num === "" || num === "NaN") {
+    return `<span class="num dash">—</span>`;
+  }
+  const unitHtml = unit ? `<span class="unit">${escapeHtml(unit)}</span>` : "";
+  return `<span class="num">${escapeHtml(String(num))}</span>${unitHtml}`;
+}
+
+function capitalize(value) {
+  const text = String(value || "");
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+function formatTimestamp(value) {
+  const text = String(value || "");
+  if (!text) return "";
+  return text.replace("T", " ").slice(0, 16);
+}
+
+function wireBodyweightHover(container) {
+  if (!container) return;
+  const canvas = container.querySelector(".chart-canvas");
+  const svg = container.querySelector("svg");
+  const tooltip = container.querySelector(".chart-tooltip");
+  const guide = container.querySelector(".hover-guide");
+  const dot = container.querySelector(".hover-dot");
+  if (!canvas || !svg || !tooltip || !guide || !dot) return;
+
+  let points = [];
+  try {
+    points = JSON.parse(canvas.dataset.points || "[]");
+  } catch {
+    points = [];
+  }
+  if (!points.length) return;
+
+  const vw = Number(canvas.dataset.vw) || 1;
+  const vh = Number(canvas.dataset.vh) || 1;
+
+  const show = (point) => {
+    guide.setAttribute("x1", point.px);
+    guide.setAttribute("x2", point.px);
+    guide.style.display = "";
+    dot.setAttribute("cx", point.px);
+    dot.setAttribute("cy", point.py);
+    dot.style.display = "";
+
+    const svgRect = svg.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    const leftPx = (point.px / vw) * svgRect.width + (svgRect.left - canvasRect.left);
+    const topPx = (point.py / vh) * svgRect.height + (svgRect.top - canvasRect.top);
+    tooltip.style.left = `${leftPx}px`;
+    tooltip.style.top = `${topPx}px`;
+    tooltip.innerHTML = `
+      <div class="tt-date">${escapeHtml(monthDay(point.date))}</div>
+      <div class="tt-value">${valueUnit(formatNumber(point.v, 1), "lb")}</div>
+      ${point.avg !== null && point.avg !== undefined ? `<div class="tt-sub">7-day avg ${escapeHtml(formatNumber(point.avg, 1))} lb</div>` : ""}
+    `;
+    tooltip.hidden = false;
+  };
+
+  const hide = () => {
+    tooltip.hidden = true;
+    guide.style.display = "none";
+    dot.style.display = "none";
+  };
+
+  const handle = (event) => {
+    const svgRect = svg.getBoundingClientRect();
+    if (!svgRect.width) return;
+    const x = ((event.clientX - svgRect.left) / svgRect.width) * vw;
+    let nearest = points[0];
+    let best = Infinity;
+    for (const point of points) {
+      const distance = Math.abs(point.px - x);
+      if (distance < best) {
+        best = distance;
+        nearest = point;
+      }
+    }
+    show(nearest);
+  };
+
+  svg.addEventListener("pointermove", handle);
+  svg.addEventListener("pointerdown", handle);
+  svg.addEventListener("pointerleave", hide);
 }
 
 function setFormDefaults() {
