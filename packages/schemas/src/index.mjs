@@ -49,13 +49,38 @@ export const setSchema = z.object({
   set_index: z.number().int().positive(),
   reps: z.number().positive(),
   load_lb: z.number().nonnegative(),
+  rir: z.number().min(0).max(10).optional(),
+  is_warmup: z.boolean().optional(),
+  completed_at: isoTimestampSchema.optional(),
 });
 
 export const exerciseLogSchema = z.object({
   exercise_id: z.string().min(1),
   name: z.string().min(1),
+  target_sets: z.number().int().positive().optional(),
+  target_reps: z.string().optional(),
+  status: z.enum(["completed", "modified", "skipped"]).optional(),
+  substituted_from: z.string().optional(),
+  equipment_unavailable: z.string().optional(),
   notes: z.string().optional(),
   sets: z.array(setSchema).min(1),
+});
+
+export const workoutLogInputSchema = z.object({
+  workout_id: z.string().min(1),
+  date: localDateSchema,
+  plan_day_id: z.string().optional(),
+  name: z.string().optional(),
+  status: z.enum(["completed", "modified", "skipped"]).optional(),
+  started_at: isoTimestampSchema.optional(),
+  completed_at: isoTimestampSchema.optional(),
+  duration_minutes: z.number().nonnegative().optional(),
+  time_budget_minutes: z.number().nonnegative().optional(),
+  readiness: z.enum(["green", "yellow", "red"]).optional(),
+  pain_score: z.number().int().min(0).max(10).optional(),
+  perceived_effort: z.number().min(0).max(10).optional(),
+  notes: z.string().optional(),
+  exercises: z.array(exerciseLogSchema).min(1),
 });
 
 export const workoutRowSchema = z.object({
@@ -63,6 +88,14 @@ export const workoutRowSchema = z.object({
   date: localDateSchema,
   plan_day_id: z.string().optional(),
   name: z.string().optional(),
+  status: z.enum(["completed", "modified", "skipped"]).optional(),
+  started_at: isoTimestampSchema.optional(),
+  completed_at: isoTimestampSchema.optional(),
+  duration_minutes: z.number().nonnegative().optional(),
+  time_budget_minutes: z.number().nonnegative().optional(),
+  readiness: z.enum(["green", "yellow", "red"]).optional(),
+  pain_score: z.number().int().min(0).max(10).optional(),
+  perceived_effort: z.number().min(0).max(10).optional(),
   notes: z.string().optional(),
   exercises: z.array(exerciseLogSchema).min(1),
   source_file_id: z.string(),
@@ -73,14 +106,7 @@ export const workoutRowSchema = z.object({
 export const manualWorkoutsExportSchema = z.object({
   schema_version: z.literal("n1.manual_workouts.v1"),
   exported_at: isoTimestampSchema.optional(),
-  workouts: z.array(z.object({
-    workout_id: z.string().min(1),
-    date: localDateSchema,
-    plan_day_id: z.string().optional(),
-    name: z.string().optional(),
-    notes: z.string().optional(),
-    exercises: z.array(exerciseLogSchema).min(1),
-  })),
+  workouts: z.array(workoutLogInputSchema),
 });
 
 export const planSchema = z.object({
@@ -94,11 +120,22 @@ export const planSchema = z.object({
     day_id: z.string().min(1),
     weekday: z.enum(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]),
     name: z.string().min(1),
+    type: z.enum(["training", "rest"]).optional(),
+    planned_duration_min: z.number().int().positive().optional(),
+    focus: z.string().optional(),
+    notes: z.string().optional(),
     exercises: z.array(z.object({
       exercise_id: z.string().min(1),
       name: z.string().min(1),
       target_sets: z.number().int().positive(),
       target_reps: z.string().min(1),
+      target_load_lb: z.number().nonnegative().optional(),
+      target_rir: z.number().min(0).max(10).optional(),
+      rest_seconds: z.number().int().positive().optional(),
+      equipment: z.string().optional(),
+      category: z.string().optional(),
+      priority: z.number().int().positive().optional(),
+      notes: z.string().optional(),
     })).default([]),
   })).min(1),
 });

@@ -50,6 +50,12 @@ export function buildProcessed(state) {
         "date",
         "plan_day_id",
         "name",
+        "status",
+        "duration_minutes",
+        "time_budget_minutes",
+        "readiness",
+        "pain_score",
+        "perceived_effort",
         "exercise_count",
         "set_count",
       ]),
@@ -61,6 +67,8 @@ export function buildProcessed(state) {
         "set_index",
         "reps",
         "load_lb",
+        "rir",
+        "is_warmup",
       ]),
     },
   };
@@ -107,6 +115,12 @@ function buildTrainingSessions(workouts) {
     date: workout.date,
     plan_day_id: workout.plan_day_id ?? "",
     name: workout.name ?? "",
+    status: workout.status ?? "",
+    duration_minutes: workout.duration_minutes ?? "",
+    time_budget_minutes: workout.time_budget_minutes ?? "",
+    readiness: workout.readiness ?? "",
+    pain_score: workout.pain_score ?? "",
+    perceived_effort: workout.perceived_effort ?? "",
     exercise_count: workout.exercises.length,
     set_count: workout.exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0),
   })).sort((a, b) => a.date.localeCompare(b.date));
@@ -121,6 +135,8 @@ function buildTrainingSets(workouts) {
     set_index: set.set_index,
     reps: set.reps,
     load_lb: set.load_lb,
+    rir: set.rir ?? "",
+    is_warmup: set.is_warmup ?? "",
   })))).sort((a, b) => `${a.date}:${a.workout_id}:${a.exercise_id}:${a.set_index}`.localeCompare(`${b.date}:${b.workout_id}:${b.exercise_id}:${b.set_index}`));
 }
 

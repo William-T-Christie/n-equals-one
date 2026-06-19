@@ -1,6 +1,6 @@
 schema_version: n1.plan.v1
-plan_id: 2026-summer-cut-v1
-name: Summer Cut V1
+plan_id: 2026-summer-cut-v2
+name: Summer Cut V2
 phase: cut
 start_date: 2026-06-15
 timezone: America/Los_Angeles
@@ -8,36 +8,144 @@ days:
   - day_id: push
     weekday: Monday
     name: Push
+    type: training
+    planned_duration_min: 55
+    focus: Chest, delts, triceps
+    notes: No running. Keep pressing performance and shoulder volume visible.
     exercises:
       - exercise_id: bench_press
         name: Bench Press
         target_sets: 3
         target_reps: 6-8
-      - exercise_id: incline_press
-        name: Incline Press
+        target_load_lb: 145
+        target_rir: 2
+        rest_seconds: 150
+        equipment: Barbell
+        category: compound
+        priority: 1
+      - exercise_id: incline_db_press
+        name: Incline DB Press
         target_sets: 3
         target_reps: 8-10
+        target_load_lb: 70
+        target_rir: 2
+        rest_seconds: 120
+        equipment: Dumbbells
+        category: compound
+        priority: 2
+      - exercise_id: cable_lateral_raise
+        name: Cable Lateral Raise
+        target_sets: 4
+        target_reps: 12-18
+        target_load_lb: 17.5
+        target_rir: 1
+        rest_seconds: 60
+        equipment: Cable
+        category: isolation
+        priority: 3
   - day_id: lower
     weekday: Tuesday
     name: Lower
+    type: training
+    planned_duration_min: 50
+    focus: Knee-safe strength
+    notes: Protect knee. Stop before joint pain changes mechanics.
     exercises:
       - exercise_id: barbell_rdl
         name: Barbell RDL
         target_sets: 3
-        target_reps: 8-10
+        target_reps: 6-8
+        target_load_lb: 195
+        target_rir: 2
+        rest_seconds: 150
+        equipment: Barbell
+        category: hinge
+        priority: 1
+      - exercise_id: leg_press
+        name: Leg Press
+        target_sets: 3
+        target_reps: 10-12
+        target_load_lb: 260
+        target_rir: 2
+        rest_seconds: 120
+        equipment: Machine
+        category: squat_pattern
+        priority: 2
+  - day_id: rest_wednesday
+    weekday: Wednesday
+    name: Rest
+    type: rest
+    planned_duration_min: 20
+    focus: Mobility
+    notes: Optional walk or mobility only. No running assumption.
+    exercises: []
   - day_id: pull
     weekday: Thursday
     name: Pull
+    type: training
+    planned_duration_min: 55
+    focus: Lats, upper back, biceps
     exercises:
       - exercise_id: weighted_pullup
         name: Weighted Pull-Up
-        target_sets: 3
+        target_sets: 4
         target_reps: 5-8
+        target_load_lb: 15
+        target_rir: 2
+        rest_seconds: 150
+        equipment: Pull-up Bar
+        category: compound
+        priority: 1
+      - exercise_id: chest_supported_row
+        name: Chest-Supported Row
+        target_sets: 3
+        target_reps: 8-12
+        target_load_lb: 90
+        target_rir: 2
+        rest_seconds: 120
+        equipment: Machine
+        category: compound
+        priority: 2
+  - day_id: rest_friday
+    weekday: Friday
+    name: Rest
+    type: rest
+    planned_duration_min: 15
+    focus: Recovery
+    notes: Workday recovery. Optional easy walk.
+    exercises: []
   - day_id: upper
     weekday: Saturday
     name: Upper
+    type: training
+    planned_duration_min: 65
+    focus: Upper strength
     exercises:
+      - exercise_id: weighted_dip
+        name: Weighted Dip
+        target_sets: 4
+        target_reps: 6-10
+        target_load_lb: 35
+        target_rir: 2
+        rest_seconds: 150
+        equipment: Dip Station
+        category: compound
+        priority: 1
       - exercise_id: military_press
         name: Military Press
         target_sets: 3
-        target_reps: 6-8
+        target_reps: 5-8
+        target_load_lb: 95
+        target_rir: 2
+        rest_seconds: 150
+        equipment: Barbell
+        category: compound
+        priority: 2
+  - day_id: rest_sunday
+    weekday: Sunday
+    name: Rest
+    type: rest
+    planned_duration_min: 20
+    focus: Nutrition reset
+    notes: Review bodyweight, prep food, easy walk if desired.
+    exercises: []

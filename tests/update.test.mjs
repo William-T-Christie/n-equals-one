@@ -43,10 +43,24 @@ test("generated fake data uses Apple Health zip shape and populates modeling fie
   await runUpdate(root);
 
   const appleDaily = await readJson(path.join(root, "data", "normalized", "apple_daily.json"));
+  const plans = await readJson(path.join(root, "data", "normalized", "plans.json"));
+  const workouts = await readJson(path.join(root, "data", "normalized", "workouts.json"));
+  const trainingSessions = await readJson(path.join(root, "data", "processed", "training_sessions.json"));
+  const trainingSets = await readJson(path.join(root, "data", "processed", "training_sets.json"));
   const masterDailyCsv = await fs.readFile(path.join(root, "data", "processed", "master_daily.csv"), "utf8");
   const sourceFiles = await readJson(path.join(root, "data", "normalized", "source_files.json"));
 
   assert.equal(appleDaily.length, 45);
+  assert.equal(plans.at(-1).days.length, 7);
+  assert.equal(plans.at(-1).days.filter((day) => day.exercises.length).length, 4);
+  assert.ok(plans.at(-1).days.some((day) => day.type === "rest" && day.exercises.length === 0));
+  assert.ok(plans.at(-1).days.some((day) => day.planned_duration_min >= 50));
+  assert.ok(workouts.some((workout) => workout.status === "modified"));
+  assert.ok(workouts.some((workout) => workout.time_budget_minutes > 0));
+  assert.ok(workouts.some((workout) => workout.exercises.some((exercise) => exercise.substituted_from || exercise.equipment_unavailable)));
+  assert.ok(trainingSessions.some((session) => session.duration_minutes > 0));
+  assert.ok(trainingSets.some((set) => Number.isFinite(set.rir)));
+  assert.ok(trainingSets.some((set) => set.is_warmup === true));
   assert.ok(sourceFiles.some((file) => file.source_type === "apple_health_zip" && file.status === "succeeded"));
   assert.ok(appleDaily.some((row) => row.basal_calories > 0));
   assert.ok(appleDaily.some((row) => row.step_count > 0));
