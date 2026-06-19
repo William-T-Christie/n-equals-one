@@ -1,0 +1,50 @@
+{
+  "schema_version": "n1.manual_workouts.v1",
+  "exported_at": "2026-06-21T20:00:00.000Z",
+  "workouts": [
+    {
+      "workout_id": "fixture-2026-06-15-push",
+      "date": "2026-06-15",
+      "plan_day_id": "push",
+      "name": "Push",
+      "notes": "Felt good. Short rests.",
+      "exercises": [
+        {
+          "exercise_id": "bench_press",
+          "name": "Bench Press",
+          "sets": [
+            { "set_index": 1, "reps": 8, "load_lb": 135 },
+            { "set_index": 2, "reps": 8, "load_lb": 145 },
+            { "set_index": 3, "reps": 7, "load_lb": 145 }
+          ]
+        },
+        {
+          "exercise_id": "incline_press",
+          "name": "Incline Press",
+          "sets": [
+            { "set_index": 1, "reps": 10, "load_lb": 70 },
+            { "set_index": 2, "reps": 9, "load_lb": 70 }
+          ]
+        }
+      ]
+    },
+    {
+      "workout_id": "fixture-2026-06-16-lower",
+      "date": "2026-06-16",
+      "plan_day_id": "lower",
+      "name": "Lower",
+      "notes": "Kept knee work controlled.",
+      "exercises": [
+        {
+          "exercise_id": "barbell_rdl",
+          "name": "Barbell RDL",
+          "sets": [
+            { "set_index": 1, "reps": 8, "load_lb": 185 },
+            { "set_index": 2, "reps": 8, "load_lb": 185 },
+            { "set_index": 3, "reps": 8, "load_lb": 195 }
+          ]
+        }
+      ]
+    }
+  ]
+}

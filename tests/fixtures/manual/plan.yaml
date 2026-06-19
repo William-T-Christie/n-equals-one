@@ -1,0 +1,43 @@
+schema_version: n1.plan.v1
+plan_id: 2026-summer-cut-v1
+name: Summer Cut V1
+phase: cut
+start_date: 2026-06-15
+timezone: America/Los_Angeles
+days:
+  - day_id: push
+    weekday: Monday
+    name: Push
+    exercises:
+      - exercise_id: bench_press
+        name: Bench Press
+        target_sets: 3
+        target_reps: 6-8
+      - exercise_id: incline_press
+        name: Incline Press
+        target_sets: 3
+        target_reps: 8-10
+  - day_id: lower
+    weekday: Tuesday
+    name: Lower
+    exercises:
+      - exercise_id: barbell_rdl
+        name: Barbell RDL
+        target_sets: 3
+        target_reps: 8-10
+  - day_id: pull
+    weekday: Thursday
+    name: Pull
+    exercises:
+      - exercise_id: weighted_pullup
+        name: Weighted Pull-Up
+        target_sets: 3
+        target_reps: 5-8
+  - day_id: upper
+    weekday: Saturday
+    name: Upper
+    exercises:
+      - exercise_id: military_press
+        name: Military Press
+        target_sets: 3
+        target_reps: 6-8

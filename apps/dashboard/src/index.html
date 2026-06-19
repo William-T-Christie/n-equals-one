@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>N=1</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">N=1</p>
+          <h1>Weekly signal</h1>
+          <p class="subhead">Private fitness tracking for a sample size of one.</p>
+        </div>
+        <button id="update-button">Update now</button>
+      </header>
+
+      <section id="review" class="review-card">
+        <p class="eyebrow">Review</p>
+        <h2>Loading weekly review...</h2>
+        <p></p>
+        <strong></strong>
+      </section>
+
+      <section class="grid">
+        <article class="widget" id="bodyweight-widget">
+          <span>Bodyweight</span>
+          <strong>--</strong>
+          <p>Loading...</p>
+        </article>
+        <article class="widget" id="plan-widget">
+          <span>Plan vs actual</span>
+          <strong>--</strong>
+          <p>Loading...</p>
+        </article>
+        <article class="widget" id="freshness-widget">
+          <span>Data freshness</span>
+          <strong>--</strong>
+          <p>Loading...</p>
+        </article>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

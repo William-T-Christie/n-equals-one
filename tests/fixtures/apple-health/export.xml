@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_US">
+  <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Apple Watch" sourceVersion="12.0" unit="Cal" creationDate="2026-06-15 12:00:00 -0700" startDate="2026-06-15 12:00:00 -0700" endDate="2026-06-15 12:30:00 -0700" value="420"/>
+  <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Apple Watch" sourceVersion="12.0" unit="mi" creationDate="2026-06-15 20:00:00 -0700" startDate="2026-06-15 08:00:00 -0700" endDate="2026-06-15 20:00:00 -0700" value="2.4"/>
+  <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Apple Watch" sourceVersion="12.0" unit="Cal" creationDate="2026-06-16 12:00:00 -0700" startDate="2026-06-16 12:00:00 -0700" endDate="2026-06-16 12:30:00 -0700" value="390"/>
+  <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Apple Watch" sourceVersion="12.0" unit="mi" creationDate="2026-06-16 20:00:00 -0700" startDate="2026-06-16 08:00:00 -0700" endDate="2026-06-16 20:00:00 -0700" value="1.7"/>
+  <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Apple Watch" sourceVersion="12.0" unit="count/min" creationDate="2026-06-16 18:00:00 -0700" startDate="2026-06-16 18:00:00 -0700" endDate="2026-06-16 18:00:05 -0700" value="132"/>
+  <Workout workoutActivityType="HKWorkoutActivityTypeFunctionalStrengthTraining" duration="48" durationUnit="min" totalEnergyBurned="310" totalEnergyBurnedUnit="Cal" sourceName="Apple Watch" startDate="2026-06-15 18:00:00 -0700" endDate="2026-06-15 18:48:00 -0700"/>
+</HealthData>

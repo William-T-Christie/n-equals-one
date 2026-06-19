@@ -1,0 +1,22 @@
+{
+  "name": "n-equals-one",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private fitness tracking for a sample size of one.",
+  "scripts": {
+    "seed:fixtures": "node tools/seed-fixtures.mjs",
+    "update": "node packages/ingestion/src/update.mjs",
+    "dashboard": "node apps/dashboard/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "dependencies": {
+    "yaml": "^2.8.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {}
+}
