@@ -327,6 +327,15 @@ async function importAppleHealth(filePath, context, state) {
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
 
   for await (const line of rl) {
+    if (line.includes("<ActivitySummary ")) {
+      const attrs = parseAttrs(line);
+      const date = attrs.dateComponents;
+      if (!date) continue;
+      const row = getAppleRow(daily, date);
+      row.activity_summary_exercise_minutes = numberOrZero(attrs.appleExerciseTime);
+      row.activity_summary_stand_hours = numberOrZero(attrs.appleStandHours);
+    }
+
     if (line.includes("<Workout ")) {
       const attrs = parseAttrs(line);
       const date = dateKey(attrs.startDate || attrs.endDate);
@@ -338,28 +347,74 @@ async function importAppleHealth(filePath, context, state) {
 
     if (!line.includes("<Record ")) continue;
     const attrs = parseAttrs(line);
-    const date = dateKey(attrs.startDate || attrs.endDate);
+    const date = attrs.type === "HKCategoryTypeIdentifierSleepAnalysis"
+      ? dateKey(attrs.endDate || attrs.startDate)
+      : dateKey(attrs.startDate || attrs.endDate);
     if (!date) continue;
     const row = getAppleRow(daily, date);
 
     if (attrs.type === "HKQuantityTypeIdentifierActiveEnergyBurned") {
       row.active_calories += convertEnergyToKcal(Number(attrs.value), attrs.unit);
     }
+    if (attrs.type === "HKQuantityTypeIdentifierBasalEnergyBurned") {
+      row.basal_calories += convertEnergyToKcal(Number(attrs.value), attrs.unit);
+    }
     if (attrs.type === "HKQuantityTypeIdentifierDistanceWalkingRunning") {
       row.walking_running_distance_mi += convertDistanceToMiles(Number(attrs.value), attrs.unit);
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierStepCount") {
+      row.step_count += Math.round(numberOrZero(attrs.value));
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierFlightsClimbed") {
+      row.flights_climbed += numberOrZero(attrs.value);
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierAppleExerciseTime") {
+      row.exercise_minutes += convertDurationToMinutes(Number(attrs.value), attrs.unit);
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierAppleStandTime") {
+      row.stand_minutes += convertDurationToMinutes(Number(attrs.value), attrs.unit);
     }
     if (attrs.type === "HKQuantityTypeIdentifierHeartRate") {
       row.hr_sum += Number(attrs.value) || 0;
       row.hr_count += Number.isFinite(Number(attrs.value)) ? 1 : 0;
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierRestingHeartRate") {
+      row.resting_hr_sum += Number(attrs.value) || 0;
+      row.resting_hr_count += Number.isFinite(Number(attrs.value)) ? 1 : 0;
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierHeartRateVariabilitySDNN") {
+      row.hrv_sum += Number(attrs.value) || 0;
+      row.hrv_count += Number.isFinite(Number(attrs.value)) ? 1 : 0;
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierVO2Max") {
+      row.vo2_sum += Number(attrs.value) || 0;
+      row.vo2_count += Number.isFinite(Number(attrs.value)) ? 1 : 0;
+    }
+    if (attrs.type === "HKQuantityTypeIdentifierBodyMass") {
+      const bodyMass = convertMassToPounds(Number(attrs.value), attrs.unit);
+      if (bodyMass) row.apple_body_mass_lb = bodyMass;
+    }
+    if (attrs.type === "HKCategoryTypeIdentifierSleepAnalysis" && String(attrs.value).includes("Asleep")) {
+      row.sleep_hours += durationHours(attrs.startDate, attrs.endDate);
     }
   }
 
   const imported = [...daily.values()].map((row) => appleDailyRowSchema.parse({
     date: row.date,
     active_calories: round(row.active_calories, 1),
+    basal_calories: round(row.basal_calories, 1),
     walking_running_distance_mi: round(row.walking_running_distance_mi, 3),
+    step_count: row.step_count,
+    flights_climbed: round(row.flights_climbed, 1),
+    exercise_minutes: round(row.exercise_minutes || row.activity_summary_exercise_minutes, 1),
+    stand_hours: round(row.stand_minutes ? row.stand_minutes / 60 : row.activity_summary_stand_hours, 1),
+    sleep_hours: round(row.sleep_hours, 2),
     workouts: row.workouts,
     avg_workout_hr_bpm: row.hr_count ? round(row.hr_sum / row.hr_count, 1) : undefined,
+    resting_hr_bpm: row.resting_hr_count ? round(row.resting_hr_sum / row.resting_hr_count, 1) : undefined,
+    hrv_sdnn_ms: row.hrv_count ? round(row.hrv_sum / row.hrv_count, 1) : undefined,
+    vo2max_ml_kg_min: row.vo2_count ? round(row.vo2_sum / row.vo2_count, 1) : undefined,
+    apple_body_mass_lb: row.apple_body_mass_lb ? round(row.apple_body_mass_lb, 1) : undefined,
     source_file_id: context.sourceFileId,
     source_file_hash: context.sourceFileHash,
     imported_at: context.importedAt,
@@ -380,10 +435,25 @@ function getAppleRow(daily, date) {
     daily.set(date, {
       date,
       active_calories: 0,
+      basal_calories: 0,
       walking_running_distance_mi: 0,
+      step_count: 0,
+      flights_climbed: 0,
+      exercise_minutes: 0,
+      activity_summary_exercise_minutes: 0,
+      stand_minutes: 0,
+      activity_summary_stand_hours: 0,
+      sleep_hours: 0,
       workouts: 0,
       hr_sum: 0,
       hr_count: 0,
+      resting_hr_sum: 0,
+      resting_hr_count: 0,
+      hrv_sum: 0,
+      hrv_count: 0,
+      vo2_sum: 0,
+      vo2_count: 0,
+      apple_body_mass_lb: undefined,
     });
   }
   return daily.get(date);
@@ -419,6 +489,36 @@ function convertDistanceToMiles(value, unit) {
   if (unit === "km") return value * 0.621371;
   if (unit === "m") return value * 0.000621371;
   return value;
+}
+
+function convertDurationToMinutes(value, unit) {
+  if (!Number.isFinite(value)) return 0;
+  if (unit === "s" || unit === "sec") return value / 60;
+  if (unit === "hr") return value * 60;
+  return value;
+}
+
+function convertMassToPounds(value, unit) {
+  if (!Number.isFinite(value)) return 0;
+  if (unit === "kg") return value * 2.20462;
+  if (unit === "st") return value * 14;
+  return value;
+}
+
+function durationHours(startDate, endDate) {
+  const start = parseAppleDate(startDate);
+  const end = parseAppleDate(endDate);
+  if (!start || !end || end <= start) return 0;
+  return (end - start) / 3600000;
+}
+
+function parseAppleDate(value) {
+  if (!value) return null;
+  const normalized = value
+    .replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")
+    .replace(/ ([+-]\d{2})(\d{2})$/, "$1:$2");
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function numberOrZero(value) {

@@ -115,6 +115,8 @@ Use `npm run fake:data` to generate a few months of fake bodyweight, nutrition, 
 
 The fake Apple Health data is written as `data/inbox/apple-health/export.zip` with `apple_health_export/export.xml` inside it, matching the structure used by a normal Apple Health export.
 
+The generated Apple Health export intentionally includes the fields the tracker will need for future calorie, recovery, and training-context modeling: active calories, basal calories, walking/running distance, steps, flights climbed, exercise minutes, stand time, sleep, workout heart rate, resting heart rate, HRV, VO2 max, sparse body mass, strength workouts, and occasional walking workouts.
+
 Those generated files are ignored by Git. They are for local UI and pipeline testing only.
 
 To clear local generated data later:

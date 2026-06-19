@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import YAML from "yaml";
 
 const execFileAsync = promisify(execFile);
-const root = path.resolve(process.cwd());
+const root = path.resolve(process.env.N1_ROOT || process.cwd());
 const inbox = path.join(root, "data", "inbox");
 const args = parseArgs(process.argv.slice(2));
 const dayCount = Number(args.days || 180);
@@ -174,6 +174,7 @@ function buildWorkouts(dates, plan) {
 
 function buildAppleHealthXml(dates, workouts) {
   const workoutDates = new Set(workouts.map((workout) => workout.date));
+  const workoutByDate = new Map(workouts.map((workout) => [workout.date, workout]));
   const lines = [
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
     "<!DOCTYPE HealthData>",
@@ -184,28 +185,119 @@ function buildAppleHealthXml(dates, workouts) {
 
   dates.forEach((date, index) => {
     const trainingDay = workoutDates.has(date);
-    const active = Math.round((trainingDay ? 520 : 330) + Math.sin(index * 0.38) * 95);
-    const distance = round((trainingDay ? 2.1 : 3.0) + Math.sin(index * 0.27) * 0.75 + (index % 19 === 0 ? 2.2 : 0), 2);
+    const lowRecovery = index % 31 === 9 || index % 47 === 14;
+    const missingWatchNight = index % 23 === 5;
+    const veryLowMovement = index % 41 === 22;
+    const active = Math.round((trainingDay ? 520 : veryLowMovement ? 180 : 330) + Math.sin(index * 0.38) * 95);
+    const basal = Math.round(1710 + Math.sin(index * 0.13) * 45);
+    const distance = round((trainingDay ? 2.1 : veryLowMovement ? 1.1 : 3.0) + Math.sin(index * 0.27) * 0.75 + (index % 19 === 0 ? 2.2 : 0), 2);
+    const steps = Math.max(1100, Math.round(distance * 2150 + (trainingDay ? 900 : 0) + Math.sin(index * 0.31) * 650));
+    const flights = Math.max(0, Math.round(4 + Math.sin(index * 0.41) * 5 + (trainingDay ? 2 : 0)));
+    const exerciseMinutes = Math.max(0, Math.round((trainingDay ? 52 : 18) + Math.sin(index * 0.29) * 9));
+    const standHours = Math.max(4, Math.min(14, Math.round(11 + Math.sin(index * 0.22) * 2 - (veryLowMovement ? 4 : 0))));
+    const restingHr = Math.round((lowRecovery ? 66 : 58) + Math.sin(index * 0.19) * 4);
+    const hrv = Math.max(24, Math.round((lowRecovery ? 38 : 56) + Math.sin(index * 0.17) * 8));
+    const vo2 = round(47.2 + Math.sin(index * 0.05) * 1.4 - index * 0.002, 1);
+    const sleepHours = round((lowRecovery ? 5.4 : 7.1) + Math.sin(index * 0.33) * 0.65, 2);
+    const bodyMass = round(178.4 - (0.45 * index / 7) + Math.sin(index * 0.21) * 0.25, 1);
     const start = `${date} 08:00:00 -0700`;
     const end = `${date} 21:00:00 -0700`;
-    lines.push(`  <ActivitySummary dateComponents="${date}" activeEnergyBurned="${active}" activeEnergyBurnedGoal="650" activeEnergyBurnedUnit="Cal" appleExerciseTime="${trainingDay ? 52 : 24}" appleExerciseTimeGoal="30" appleStandHours="12" appleStandHoursGoal="12"/>`);
-    lines.push(`  <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" unit="Cal" creationDate="${end}" startDate="${start}" endDate="${end}" value="${active}"/>`);
-    lines.push(`  <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" unit="mi" creationDate="${end}" startDate="${start}" endDate="${end}" value="${distance}"/>`);
+    lines.push(`  <ActivitySummary dateComponents="${date}" activeEnergyBurned="${active}" activeEnergyBurnedGoal="650" activeEnergyBurnedUnit="Cal" appleMoveTime="0" appleMoveTimeGoal="0" appleExerciseTime="${exerciseMinutes}" appleExerciseTimeGoal="30" appleStandHours="${standHours}" appleStandHoursGoal="12"/>`);
+
+    addDailyQuantityRecords(lines, {
+      date,
+      end,
+      active,
+      basal,
+      distance,
+      steps,
+      flights,
+      exerciseMinutes,
+      standHours,
+      restingHr,
+      hrv,
+      vo2,
+      includeRecovery: !missingWatchNight,
+    });
+
+    if (!missingWatchNight) {
+      const sleepStart = `${addDays(date, -1)} 23:18:00 -0700`;
+      const sleepEnd = `${date} ${String(5 + Math.floor(sleepHours - 5)).padStart(2, "0")}:${String(Math.round((sleepHours % 1) * 60)).padStart(2, "0")}:00 -0700`;
+      lines.push(`  <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Apple Watch" sourceVersion="11.5" device="${watchDevice()}" creationDate="${sleepEnd}" startDate="${sleepStart}" endDate="${sleepEnd}" value="HKCategoryValueSleepAnalysisAsleepCore"/>`);
+    }
+
+    if (index % 14 === 0) {
+      lines.push(`  <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="N=1 Fake Scale" sourceVersion="1.0" unit="lb" creationDate="${date} 07:30:00 -0700" startDate="${date} 07:30:00 -0700" endDate="${date} 07:30:00 -0700" value="${bodyMass}"/>`);
+    }
+
     if (trainingDay) {
+      const workout = workoutByDate.get(date);
       const workoutStart = `${date} 18:00:00 -0700`;
       const workoutEnd = `${date} 18:50:00 -0700`;
-      lines.push(`  <Workout workoutActivityType="HKWorkoutActivityTypeFunctionalStrengthTraining" duration="50" durationUnit="min" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" creationDate="${workoutEnd}" startDate="${workoutStart}" endDate="${workoutEnd}">`);
+      lines.push(`  <Workout workoutActivityType="HKWorkoutActivityTypeFunctionalStrengthTraining" duration="50" durationUnit="min" sourceName="Apple Watch" sourceVersion="11.5" device="${watchDevice()}" creationDate="${workoutEnd}" startDate="${workoutStart}" endDate="${workoutEnd}">`);
       lines.push("    <MetadataEntry key=\"HKIndoorWorkout\" value=\"1\"/>");
+      if (workout?.notes) lines.push(`    <MetadataEntry key="N1FakeWorkoutNote" value="${escapeXml(workout.notes)}"/>`);
       lines.push(`    <WorkoutEvent type="HKWorkoutEventTypePause" date="${date} 18:24:00 -0700" duration="60" durationUnit="sec"/>`);
       lines.push("  </Workout>");
       for (let sample = 0; sample < 6; sample += 1) {
-        lines.push(`  <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" unit="count/min" creationDate="${workoutEnd}" startDate="${date} 18:${String(sample * 7).padStart(2, "0")}:00 -0700" endDate="${date} 18:${String(sample * 7).padStart(2, "0")}:05 -0700" value="${Math.round(118 + Math.sin(index + sample) * 18)}"/>`);
+        lines.push(`  <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Apple Watch" sourceVersion="11.5" device="${watchDevice()}" unit="count/min" creationDate="${workoutEnd}" startDate="${date} 18:${String(sample * 7).padStart(2, "0")}:00 -0700" endDate="${date} 18:${String(sample * 7).padStart(2, "0")}:05 -0700" value="${Math.round(118 + Math.sin(index + sample) * 18)}"/>`);
       }
+    } else if (index % 27 === 4) {
+      const walkStart = `${date} 12:10:00 -0700`;
+      const walkEnd = `${date} 12:42:00 -0700`;
+      lines.push(`  <Workout workoutActivityType="HKWorkoutActivityTypeWalking" duration="32" durationUnit="min" sourceName="Apple Watch" sourceVersion="11.5" device="${watchDevice()}" creationDate="${walkEnd}" startDate="${walkStart}" endDate="${walkEnd}"/>`);
     }
   });
 
   lines.push("</HealthData>", "");
   return lines.join("\n");
+}
+
+function addDailyQuantityRecords(lines, metrics) {
+  const chunks = [
+    { start: "08:00:00", end: "12:00:00", ratio: 0.28 },
+    { start: "12:00:00", end: "17:00:00", ratio: 0.34 },
+    { start: "17:00:00", end: "21:00:00", ratio: 0.38 },
+  ];
+  for (const chunk of chunks) {
+    const start = `${metrics.date} ${chunk.start} -0700`;
+    const end = `${metrics.date} ${chunk.end} -0700`;
+    lines.push(quantityRecord("HKQuantityTypeIdentifierActiveEnergyBurned", "Apple Watch", "Cal", metrics.active * chunk.ratio, start, end));
+    lines.push(quantityRecord("HKQuantityTypeIdentifierBasalEnergyBurned", "Apple Watch", "Cal", metrics.basal * chunk.ratio, start, end));
+    lines.push(quantityRecord("HKQuantityTypeIdentifierDistanceWalkingRunning", chunk.ratio > 0.33 ? "Apple Watch" : "Williams iPhone 16 Pro", "mi", metrics.distance * chunk.ratio, start, end));
+    lines.push(quantityRecord("HKQuantityTypeIdentifierStepCount", chunk.ratio > 0.33 ? "Apple Watch" : "Williams iPhone 16 Pro", "count", Math.round(metrics.steps * chunk.ratio), start, end));
+  }
+
+  lines.push(quantityRecord("HKQuantityTypeIdentifierFlightsClimbed", "Williams iPhone 16 Pro", "count", metrics.flights, `${metrics.date} 08:00:00 -0700`, metrics.end));
+  lines.push(quantityRecord("HKQuantityTypeIdentifierAppleExerciseTime", "Apple Watch", "min", metrics.exerciseMinutes, `${metrics.date} 08:00:00 -0700`, metrics.end));
+  lines.push(quantityRecord("HKQuantityTypeIdentifierAppleStandTime", "Apple Watch", "min", metrics.standHours * 60, `${metrics.date} 08:00:00 -0700`, metrics.end));
+
+  if (metrics.includeRecovery) {
+    lines.push(quantityRecord("HKQuantityTypeIdentifierRestingHeartRate", "Apple Watch", "count/min", metrics.restingHr, `${metrics.date} 06:30:00 -0700`, `${metrics.date} 06:35:00 -0700`));
+    lines.push(quantityRecord("HKQuantityTypeIdentifierHeartRateVariabilitySDNN", "Apple Watch", "ms", metrics.hrv, `${metrics.date} 06:30:00 -0700`, `${metrics.date} 06:35:00 -0700`));
+    lines.push(quantityRecord("HKQuantityTypeIdentifierVO2Max", "Apple Watch", "mL/kg/min", metrics.vo2, `${metrics.date} 09:00:00 -0700`, `${metrics.date} 09:05:00 -0700`));
+  }
+}
+
+function quantityRecord(type, sourceName, unit, value, start, end) {
+  const device = sourceName.includes("iPhone") ? phoneDevice() : watchDevice();
+  return `  <Record type="${type}" sourceName="${sourceName}" sourceVersion="11.5" device="${device}" unit="${unit}" creationDate="${end}" startDate="${start}" endDate="${end}" value="${round(Number(value), 3)}"/>`;
+}
+
+function watchDevice() {
+  return "&lt;&lt;HKDevice: 0xFAKEWATCH&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;";
+}
+
+function phoneDevice() {
+  return "&lt;&lt;HKDevice: 0xFAKEPHONE&gt;, name:iPhone, manufacturer:Apple Inc., model:iPhone, hardware:iPhone17,1, software:18.5&gt;";
+}
+
+function escapeXml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("\"", "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 async function writeAppleHealthZip(xml) {

@@ -7,6 +7,7 @@ import test from "node:test";
 
 const projectRoot = path.resolve(import.meta.dirname, "..");
 const updateScript = path.join(projectRoot, "packages", "ingestion", "src", "update.mjs");
+const fakeDataScript = path.join(projectRoot, "tools", "generate-fake-data.mjs");
 const serverScript = path.join(projectRoot, "apps", "dashboard", "server.mjs");
 
 test("update imports fixtures and produces dashboard-ready outputs", async () => {
@@ -33,6 +34,29 @@ test("running update twice skips duplicate source files without duplicating rows
 
   assert.equal(secondSets.length, firstSets.length);
   assert.ok(sourceFiles.some((file) => file.status === "duplicate"));
+});
+
+test("generated fake data uses Apple Health zip shape and populates modeling fields", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "n1-fake-data-test-"));
+  await runFakeData(root, ["--days", "45", "--end-date", "2026-06-18"]);
+  await fs.stat(path.join(root, "data", "inbox", "apple-health", "export.zip"));
+  await runUpdate(root);
+
+  const appleDaily = await readJson(path.join(root, "data", "normalized", "apple_daily.json"));
+  const masterDailyCsv = await fs.readFile(path.join(root, "data", "processed", "master_daily.csv"), "utf8");
+  const sourceFiles = await readJson(path.join(root, "data", "normalized", "source_files.json"));
+
+  assert.equal(appleDaily.length, 45);
+  assert.ok(sourceFiles.some((file) => file.source_type === "apple_health_zip" && file.status === "succeeded"));
+  assert.ok(appleDaily.some((row) => row.basal_calories > 0));
+  assert.ok(appleDaily.some((row) => row.step_count > 0));
+  assert.ok(appleDaily.some((row) => row.exercise_minutes > 0));
+  assert.ok(appleDaily.some((row) => row.sleep_hours > 0));
+  assert.ok(appleDaily.some((row) => row.hrv_sdnn_ms > 0));
+  assert.ok(appleDaily.some((row) => row.vo2max_ml_kg_min > 0));
+  assert.ok(appleDaily.some((row) => row.apple_body_mass_lb > 0));
+  assert.match(masterDailyCsv.split("\n")[0], /basal_calories/);
+  assert.match(masterDailyCsv.split("\n")[0], /sleep_hours/);
 });
 
 test("bad required data fails loudly", async () => {
@@ -76,8 +100,16 @@ async function makeFixtureRoot() {
 }
 
 function runUpdate(root) {
+  return runNode(updateScript, root);
+}
+
+function runFakeData(root, args = []) {
+  return runNode(fakeDataScript, root, args);
+}
+
+function runNode(script, root, args = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [updateScript], {
+    const child = spawn(process.execPath, [script, ...args], {
       cwd: projectRoot,
       env: { ...process.env, N1_ROOT: root },
       stdio: "pipe",
@@ -87,7 +119,7 @@ function runUpdate(root) {
     child.stderr.on("data", (chunk) => { output += chunk; });
     child.on("exit", (code) => {
       if (code === 0) resolve(output);
-      else reject(new Error(`update exited with ${code}: ${output}`));
+      else reject(new Error(`${path.basename(script)} exited with ${code}: ${output}`));
     });
     child.on("error", reject);
   });
