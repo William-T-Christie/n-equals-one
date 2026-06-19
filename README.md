@@ -113,6 +113,8 @@ Ignored:
 
 Use `npm run fake:data` to generate a few months of fake bodyweight, nutrition, workout, plan, and Apple Health-like data into `data/inbox/`.
 
+The fake Apple Health data is written as `data/inbox/apple-health/export.zip` with `apple_health_export/export.xml` inside it, matching the structure used by a normal Apple Health export.
+
 Those generated files are ignored by Git. They are for local UI and pipeline testing only.
 
 To clear local generated data later:

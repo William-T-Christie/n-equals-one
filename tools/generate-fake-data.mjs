@@ -1,7 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import YAML from "yaml";
 
+const execFileAsync = promisify(execFile);
 const root = path.resolve(process.cwd());
 const inbox = path.join(root, "data", "inbox");
 const args = parseArgs(process.argv.slice(2));
@@ -28,7 +31,7 @@ await fs.writeFile(path.join(inbox, "manual", "workouts.json"), `${JSON.stringif
   exported_at: new Date().toISOString(),
   workouts,
 }, null, 2)}\n`);
-await fs.writeFile(path.join(inbox, "apple-health", "export.xml"), appleHealthXml);
+await writeAppleHealthZip(appleHealthXml);
 
 console.log(`Generated fake N=1 data:
 - dates: ${startDate} to ${endDate}
@@ -173,7 +176,10 @@ function buildAppleHealthXml(dates, workouts) {
   const workoutDates = new Set(workouts.map((workout) => workout.date));
   const lines = [
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+    "<!DOCTYPE HealthData>",
     "<HealthData locale=\"en_US\">",
+    `  <ExportDate value="${endDate} 12:00:00 -0700"/>`,
+    "  <Me HKCharacteristicTypeIdentifierBiologicalSex=\"HKBiologicalSexMale\" HKCharacteristicTypeIdentifierBloodType=\"HKBloodTypeNotSet\" HKCharacteristicTypeIdentifierDateOfBirth=\"2004-01-01\" HKCharacteristicTypeIdentifierFitzpatrickSkinType=\"HKFitzpatrickSkinTypeNotSet\"/>",
   ];
 
   dates.forEach((date, index) => {
@@ -182,20 +188,36 @@ function buildAppleHealthXml(dates, workouts) {
     const distance = round((trainingDay ? 2.1 : 3.0) + Math.sin(index * 0.27) * 0.75 + (index % 19 === 0 ? 2.2 : 0), 2);
     const start = `${date} 08:00:00 -0700`;
     const end = `${date} 21:00:00 -0700`;
-    lines.push(`  <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Apple Watch" unit="Cal" creationDate="${end}" startDate="${start}" endDate="${end}" value="${active}"/>`);
-    lines.push(`  <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Apple Watch" unit="mi" creationDate="${end}" startDate="${start}" endDate="${end}" value="${distance}"/>`);
+    lines.push(`  <ActivitySummary dateComponents="${date}" activeEnergyBurned="${active}" activeEnergyBurnedGoal="650" activeEnergyBurnedUnit="Cal" appleExerciseTime="${trainingDay ? 52 : 24}" appleExerciseTimeGoal="30" appleStandHours="12" appleStandHoursGoal="12"/>`);
+    lines.push(`  <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" unit="Cal" creationDate="${end}" startDate="${start}" endDate="${end}" value="${active}"/>`);
+    lines.push(`  <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" unit="mi" creationDate="${end}" startDate="${start}" endDate="${end}" value="${distance}"/>`);
     if (trainingDay) {
       const workoutStart = `${date} 18:00:00 -0700`;
       const workoutEnd = `${date} 18:50:00 -0700`;
-      lines.push(`  <Workout workoutActivityType="HKWorkoutActivityTypeFunctionalStrengthTraining" duration="50" durationUnit="min" totalEnergyBurned="${Math.round(active * 0.55)}" totalEnergyBurnedUnit="Cal" sourceName="Apple Watch" startDate="${workoutStart}" endDate="${workoutEnd}"/>`);
+      lines.push(`  <Workout workoutActivityType="HKWorkoutActivityTypeFunctionalStrengthTraining" duration="50" durationUnit="min" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" creationDate="${workoutEnd}" startDate="${workoutStart}" endDate="${workoutEnd}">`);
+      lines.push("    <MetadataEntry key=\"HKIndoorWorkout\" value=\"1\"/>");
+      lines.push(`    <WorkoutEvent type="HKWorkoutEventTypePause" date="${date} 18:24:00 -0700" duration="60" durationUnit="sec"/>`);
+      lines.push("  </Workout>");
       for (let sample = 0; sample < 6; sample += 1) {
-        lines.push(`  <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Apple Watch" unit="count/min" creationDate="${workoutEnd}" startDate="${date} 18:${String(sample * 7).padStart(2, "0")}:00 -0700" endDate="${date} 18:${String(sample * 7).padStart(2, "0")}:05 -0700" value="${Math.round(118 + Math.sin(index + sample) * 18)}"/>`);
+        lines.push(`  <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Apple Watch" sourceVersion="11.5" device="&lt;&lt;HKDevice: 0xFAKE&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch, software:11.5&gt;" unit="count/min" creationDate="${workoutEnd}" startDate="${date} 18:${String(sample * 7).padStart(2, "0")}:00 -0700" endDate="${date} 18:${String(sample * 7).padStart(2, "0")}:05 -0700" value="${Math.round(118 + Math.sin(index + sample) * 18)}"/>`);
       }
     }
   });
 
   lines.push("</HealthData>", "");
   return lines.join("\n");
+}
+
+async function writeAppleHealthZip(xml) {
+  const appleDir = path.join(inbox, "apple-health");
+  const exportDir = path.join(appleDir, "apple_health_export");
+  const zipPath = path.join(appleDir, "export.zip");
+  await fs.rm(exportDir, { recursive: true, force: true });
+  await fs.rm(zipPath, { force: true });
+  await fs.mkdir(exportDir, { recursive: true });
+  await fs.writeFile(path.join(exportDir, "export.xml"), xml);
+  await execFileAsync("zip", ["-qr", "export.zip", "apple_health_export"], { cwd: appleDir });
+  await fs.rm(exportDir, { recursive: true, force: true });
 }
 
 function repsFor(range, dateIndex, setIndex) {
