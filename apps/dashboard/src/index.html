@@ -7,41 +7,236 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">N=1</p>
-          <h1>Weekly signal</h1>
-          <p class="subhead">Private fitness tracking for a sample size of one.</p>
+    <div class="app-shell">
+      <aside class="rail" aria-label="Primary">
+        <div class="brand">
+          <span class="brand-mark">N=1</span>
+          <span class="brand-caption">Local fitness data</span>
         </div>
-        <button id="update-button">Update now</button>
-      </header>
+        <nav class="nav" id="nav">
+          <button class="nav-item active" data-view="overview" type="button">Overview</button>
+          <button class="nav-item" data-view="review" type="button">Review</button>
+          <button class="nav-item" data-view="explorer" type="button">Explorer</button>
+          <button class="nav-item" data-view="logger" type="button">Logger</button>
+          <button class="nav-item" data-view="imports" type="button">Imports</button>
+          <button class="nav-item" data-view="settings" type="button">Settings</button>
+        </nav>
+        <div class="rail-note">
+          <span>Storage</span>
+          <strong>Browser view, local files</strong>
+        </div>
+      </aside>
 
-      <section id="review" class="review-card">
-        <p class="eyebrow">Review</p>
-        <h2>Loading weekly review...</h2>
-        <p></p>
-        <strong></strong>
-      </section>
+      <main class="main">
+        <header class="page-header">
+          <div>
+            <p class="eyebrow">N equals one</p>
+            <h1>Weekly signal</h1>
+            <p class="subhead">Private training data, modeled locally.</p>
+          </div>
+          <div class="header-actions">
+            <span class="sync-status" id="sync-status">Loading</span>
+            <button class="button secondary" id="refresh-button" type="button">Refresh</button>
+            <button class="button primary" id="update-button" type="button">Update</button>
+          </div>
+        </header>
 
-      <section class="grid">
-        <article class="widget" id="bodyweight-widget">
-          <span>Bodyweight</span>
-          <strong>--</strong>
-          <p>Loading...</p>
-        </article>
-        <article class="widget" id="plan-widget">
-          <span>Plan vs actual</span>
-          <strong>--</strong>
-          <p>Loading...</p>
-        </article>
-        <article class="widget" id="freshness-widget">
-          <span>Data freshness</span>
-          <strong>--</strong>
-          <p>Loading...</p>
-        </article>
-      </section>
-    </main>
+        <section class="view active" id="view-overview" aria-label="Overview">
+          <section class="hero-panel">
+            <div>
+              <p class="eyebrow">Review</p>
+              <h2 id="review-question">Loading weekly review</h2>
+              <p id="review-summary">Loading local data.</p>
+            </div>
+            <div class="next-action">
+              <span>Next</span>
+              <strong id="review-next-action">-</strong>
+            </div>
+          </section>
+
+          <section class="metric-grid" id="metric-grid"></section>
+
+          <section class="content-grid">
+            <article class="panel wide">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Trend</p>
+                  <h3>Bodyweight</h3>
+                </div>
+                <span class="muted" id="bodyweight-range">-</span>
+              </div>
+              <div class="chart large" id="bodyweight-chart"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Context</p>
+                  <h3>Energy</h3>
+                </div>
+                <span class="muted">Intake vs burn</span>
+              </div>
+              <div class="chart" id="energy-chart"></div>
+            </article>
+          </section>
+
+          <section class="content-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Training</p>
+                  <h3>This week</h3>
+                </div>
+              </div>
+              <div class="list" id="week-list"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Freshness</p>
+                  <h3>Data status</h3>
+                </div>
+              </div>
+              <div class="list compact" id="freshness-list"></div>
+            </article>
+          </section>
+        </section>
+
+        <section class="view" id="view-review" aria-label="Weekly Review">
+          <div class="section-title">
+            <p class="eyebrow">Weekly review</p>
+            <h2>What changed?</h2>
+          </div>
+          <div class="review-layout">
+            <article class="panel wide">
+              <h3 id="review-page-question">-</h3>
+              <p class="large-copy" id="review-page-summary">-</p>
+              <div class="callout" id="review-page-next">-</div>
+            </article>
+            <article class="panel">
+              <h3>Plan vs actual</h3>
+              <div class="list compact" id="review-plan-list"></div>
+            </article>
+            <article class="panel">
+              <h3>Recent sessions</h3>
+              <div class="list compact" id="recent-session-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="view" id="view-explorer" aria-label="Data Explorer">
+          <div class="section-title inline">
+            <div>
+              <p class="eyebrow">Data explorer</p>
+              <h2>Inspect the repository</h2>
+            </div>
+            <div class="table-controls">
+              <select id="table-select" aria-label="Table">
+                <option value="masterDaily">Daily</option>
+                <option value="trainingSessions">Sessions</option>
+                <option value="trainingSets">Sets</option>
+              </select>
+              <input id="table-search" type="search" placeholder="Search" />
+            </div>
+          </div>
+          <article class="panel table-panel">
+            <div class="table-meta" id="table-meta">-</div>
+            <div class="table-wrap" id="table-wrap"></div>
+            <div class="pager">
+              <button class="button secondary" id="page-prev" type="button">Previous</button>
+              <span id="page-status">-</span>
+              <button class="button secondary" id="page-next" type="button">Next</button>
+            </div>
+          </article>
+        </section>
+
+        <section class="view" id="view-logger" aria-label="Logger">
+          <div class="section-title">
+            <p class="eyebrow">Manual logger</p>
+            <h2>Add what Apple does not know</h2>
+          </div>
+          <div class="logger-grid">
+            <form class="panel form-panel" id="bodyweight-form">
+              <h3>Bodyweight</h3>
+              <label>Date <input name="date" type="date" required /></label>
+              <label>Weight <input name="weight_lb" type="number" step="0.1" min="0" placeholder="168.4" required /></label>
+              <button class="button primary" type="submit">Save weight</button>
+            </form>
+
+            <form class="panel form-panel" id="nutrition-form">
+              <h3>Nutrition</h3>
+              <label>Date <input name="date" type="date" required /></label>
+              <label>Calories <input name="calories" type="number" step="1" min="0" placeholder="2200" required /></label>
+              <label>Protein <input name="protein_g" type="number" step="1" min="0" placeholder="170" required /></label>
+              <button class="button primary" type="submit">Save nutrition</button>
+            </form>
+
+            <form class="panel form-panel workout-form" id="workout-form">
+              <div class="panel-heading">
+                <div>
+                  <h3>Workout</h3>
+                  <p class="muted">Log sets, reps, and load.</p>
+                </div>
+                <button class="button secondary" id="add-exercise" type="button">Add exercise</button>
+              </div>
+              <div class="form-row">
+                <label>Date <input name="date" type="date" required /></label>
+                <label>Session <input name="name" type="text" placeholder="Push" required /></label>
+              </div>
+              <label>Notes <textarea name="notes" rows="2" placeholder="Optional"></textarea></label>
+              <div id="exercise-editor"></div>
+              <button class="button primary" type="submit">Save workout</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="view" id="view-imports" aria-label="Imports">
+          <div class="section-title">
+            <p class="eyebrow">Imports</p>
+            <h2>Pipeline status</h2>
+          </div>
+          <div class="content-grid">
+            <article class="panel">
+              <h3>Import runs</h3>
+              <div class="list compact" id="import-runs-list"></div>
+            </article>
+            <article class="panel wide">
+              <h3>Source files</h3>
+              <div class="table-wrap small" id="source-files-table"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="view" id="view-settings" aria-label="Settings">
+          <div class="section-title">
+            <p class="eyebrow">Settings</p>
+            <h2>Local data tools</h2>
+          </div>
+          <div class="settings-grid">
+            <article class="panel">
+              <h3>Update pipeline</h3>
+              <p class="muted">Read inbox files and rebuild normalized and dashboard-ready data.</p>
+              <button class="button primary" id="settings-update" type="button">Run update</button>
+            </article>
+            <article class="panel">
+              <h3>Fake dataset</h3>
+              <p class="muted">Replace local generated data with a realistic fake history for design and testing.</p>
+              <button class="button secondary" id="generate-fake" type="button">Generate fake data</button>
+            </article>
+            <article class="panel danger-panel">
+              <h3>Clear local data</h3>
+              <p class="muted">Remove ignored inbox, normalized, processed, and log files. Tracked project files stay.</p>
+              <button class="button danger" id="clear-data" type="button">Clear generated data</button>
+            </article>
+            <article class="panel wide">
+              <h3>Project folder</h3>
+              <code id="project-root">-</code>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

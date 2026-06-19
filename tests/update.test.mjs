@@ -89,6 +89,40 @@ test("local API serves fixed widget data", async () => {
   }
 });
 
+test("local API serves app snapshot and accepts manual bodyweight edits", async () => {
+  const root = await makeFixtureRoot();
+  await runUpdate(root);
+  const port = 6500 + Math.floor(Math.random() * 200);
+  const server = spawn(process.execPath, [serverScript], {
+    cwd: projectRoot,
+    env: { ...process.env, N1_ROOT: root, PORT: String(port) },
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+
+  try {
+    await waitForServer(port);
+    const first = await fetch(`http://localhost:${port}/api/snapshot`);
+    const firstBody = await first.json();
+    assert.equal(first.status, 200);
+    assert.equal(firstBody.tables.masterDaily.length, 7);
+
+    const update = await fetch(`http://localhost:${port}/api/manual/bodyweight`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: "2026-06-21", weight_lb: 170.8 }),
+    });
+    const updateBody = await update.json();
+    assert.equal(update.status, 200);
+    assert.equal(updateBody.status, "succeeded");
+
+    const second = await fetch(`http://localhost:${port}/api/snapshot`);
+    const secondBody = await second.json();
+    assert.equal(secondBody.tables.masterDaily.find((row) => row.date === "2026-06-21").weight_lb, 170.8);
+  } finally {
+    server.kill();
+  }
+});
+
 async function makeFixtureRoot() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "n1-test-"));
   await fs.mkdir(path.join(root, "data", "inbox", "manual"), { recursive: true });
