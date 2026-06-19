@@ -246,28 +246,76 @@ function renderRecoveryWidget() {
 function renderWeekList() {
   const latestDate = latestDataDate();
   const plan = last(state.snapshot.normalized.plans) || { days: [] };
-  const sessions = new Map(state.snapshot.tables.trainingSessions.map((session) => [`${session.date}:${session.plan_day_id}`, session]));
+  const sessions = new Map(
+    state.snapshot.tables.trainingSessions.map((session) => [`${session.date}:${session.plan_day_id}`, session]),
+  );
   const weekDates = currentWeekDates(latestDate);
-  const html = weekDates.map((date) => {
-    const dayName = weekday(date);
-    const planDay = plan.days.find((day) => day.weekday === dayName && day.exercises?.length);
-    const session = planDay ? sessions.get(`${date}:${planDay.day_id}`) : null;
-    let status = "Rest";
-    if (planDay && session) status = "Logged";
-    else if (planDay && date <= latestDate) status = "Missing";
-    else if (planDay) status = "Planned";
-    const statusDot = { Logged: "green", Missing: "red", Planned: "yellow", Rest: "neutral" }[status] || "neutral";
-    return `
-      <div class="list-row">
-        <div>
-          <strong>${escapeHtml(shortWeekday(date))}</strong>
-          <span>${escapeHtml(planDay?.name || "Rest")}</span>
-        </div>
-        <span class="status"><span class="dot ${statusDot}"></span>${escapeHtml(status)}</span>
-      </div>
-    `;
+
+  let trainingDays = 0;
+  let trainingLogged = 0;
+  let restDays = 0;
+
+  const rows = weekDates.map((date) => {
+    const planDay = plan.days.find((day) => day.weekday === weekday(date));
+    const isTraining = planDay && planDay.type !== "rest" && (planDay.exercises?.length ?? 0) > 0;
+
+    if (!isTraining) {
+      restDays += 1;
+      const focus = planDay?.focus || planDay?.name || "Recovery";
+      return planRow(shortWeekday(date), `Rest · ${focus}`, "neutral", "Rest", "");
+    }
+
+    trainingDays += 1;
+    const session = sessions.get(`${date}:${planDay.day_id}`);
+    const label = planDay.focus ? `${planDay.name} · ${planDay.focus}` : planDay.name;
+
+    if (session) {
+      trainingLogged += 1;
+      const modified = session.status === "modified";
+      return planRow(shortWeekday(date), label, modified ? "yellow" : "green", modified ? "Modified" : "Completed", sessionMeta(session));
+    }
+    if (date <= latestDate) {
+      return planRow(shortWeekday(date), label, "red", "Missing", "");
+    }
+    const planned = number(planDay.planned_duration_min);
+    return planRow(shortWeekday(date), label, "neutral", "Planned", Number.isFinite(planned) ? `${planned} min planned` : "");
   }).join("");
-  document.querySelector("#week-list").innerHTML = html;
+
+  const summary = `${trainingLogged} of ${trainingDays} training days logged · ${restDays} rest`;
+  document.querySelector("#week-list").innerHTML = `<div class="list-summary">${escapeHtml(summary)}</div>${rows}`;
+}
+
+function planRow(day, label, dotTone, statusWord, meta) {
+  return `
+    <div class="plan-row">
+      <div class="plan-day">
+        <strong>${escapeHtml(day)}</strong>
+        <span>${escapeHtml(label)}</span>
+      </div>
+      <div class="plan-actual">
+        <span class="status"><span class="dot ${dotTone}"></span>${escapeHtml(statusWord)}</span>
+        ${meta ? `<em>${escapeHtml(meta)}</em>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function sessionMeta(session) {
+  const parts = [];
+  const readiness = readinessWord(session.readiness);
+  if (readiness) parts.push(readiness);
+  const duration = number(session.duration_minutes);
+  const budget = number(session.time_budget_minutes);
+  if (Number.isFinite(duration)) parts.push(Number.isFinite(budget) ? `${duration}/${budget} min` : `${duration} min`);
+  const effort = number(session.perceived_effort);
+  if (Number.isFinite(effort)) parts.push(`RPE ${formatNumber(effort, 1)}`);
+  const pain = number(session.pain_score);
+  if (Number.isFinite(pain) && pain > 0) parts.push(`pain ${formatNumber(pain, 0)}`);
+  return parts.join(" · ");
+}
+
+function readinessWord(readiness) {
+  return { green: "Ready", yellow: "Moderate", red: "Low" }[String(readiness || "").toLowerCase()] || "";
 }
 
 function renderFreshness() {
@@ -297,15 +345,22 @@ function renderReviewPage() {
   document.querySelector("#review-plan-list").innerHTML = rows.map(([label, value]) => detailRow(label, value)).join("");
 
   const recent = state.snapshot.tables.trainingSessions.slice(-8).reverse();
-  document.querySelector("#recent-session-list").innerHTML = recent.length ? recent.map((session) => `
-    <div class="list-row">
-      <div>
+  document.querySelector("#recent-session-list").innerHTML = recent.length ? recent.map((session) => {
+    const modified = session.status === "modified";
+    const meta = sessionMeta(session);
+    return `
+    <div class="plan-row">
+      <div class="plan-day">
         <strong>${escapeHtml(session.name || "Workout")}</strong>
-        <span>${escapeHtml(session.date)}</span>
+        <span>${escapeHtml(monthDay(session.date))} · ${session.set_count} sets</span>
       </div>
-      <em>${session.set_count} sets</em>
+      <div class="plan-actual">
+        <span class="status"><span class="dot ${modified ? "yellow" : "green"}"></span>${modified ? "Modified" : "Completed"}</span>
+        ${meta ? `<em>${escapeHtml(meta)}</em>` : ""}
+      </div>
     </div>
-  `).join("") : emptyState("No sessions logged.");
+  `;
+  }).join("") : emptyState("No sessions logged.");
 }
 
 function renderTable() {
