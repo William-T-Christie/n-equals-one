@@ -36,3 +36,5 @@ apple-health-*.zip
 .env
 .env.*
 !.env.example
+
+.claude/
