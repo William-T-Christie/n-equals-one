@@ -126,5 +126,3 @@ To clear local generated data later:
 ```bash
 npm run data:clear
 ```
-
-There is no Git remote by default.
