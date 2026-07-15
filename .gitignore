@@ -38,3 +38,4 @@ apple-health-*.zip
 !.env.example
 
 .claude/
+CLAUDE_HANDOFF.md

@@ -14,7 +14,7 @@ N=1 is a personal fitness data tracker. It is not mainly a workout app.
 - Local-first.
 - Personal only.
 - Strict $0.
-- No backend, accounts, paid Apple, or GitHub remote now.
+- No backend, accounts, or paid Apple tier now.
 - Source of truth is local repository files.
 - Dashboard is the primary review surface.
 - Excel is optional sanity/export output.
